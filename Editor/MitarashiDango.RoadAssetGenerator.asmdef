@@ -1,9 +1,7 @@
 {
     "name": "MitarashiDango.RoadAssetGenerator",
     "rootNamespace": "MitarashiDango.RoadAssetGenerator",
-    "references": [
-        "MitarashiDango.RoadAssetGenerator.Runtime"
-    ],
+    "references": [],
     "includePlatforms": [
         "Editor"
     ],
