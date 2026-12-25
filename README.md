@@ -61,9 +61,6 @@ VRChat Creator Companion (VCC) を使っている環境では、VPM リポジト
 - [ウィンドウリファレンス](./Documents~/window-reference.md)(全パラメータ解説)
 - [プリセットと出力](./Documents~/presets-and-output.md)
 - [上級者向けトピック](./Documents~/advanced.md)
-- [開発者向け: ベイカー構成](./Documents~/dev-baker-architecture.md)
-- [開発者向け: 路面標示の追加](./Documents~/dev-adding-markings.md)
-- [開発者向け: 図形プリミティブの追加](./Documents~/dev-adding-shapes.md)
 
 全体の目次は [Documents~/index.md](./Documents~/index.md) にあります。
 

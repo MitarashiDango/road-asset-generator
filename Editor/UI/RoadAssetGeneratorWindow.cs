@@ -268,17 +268,8 @@ namespace MitarashiDango.RoadAssetGenerator
             widthField.RegisterValueChangedCallback(_ => foldout.text = FormatLaneFoldoutTitle(idx, laneProp));
             foldout.Add(widthField);
 
-            var directionField = new EnumField("Direction");
-            directionField.tooltip = "V 軸方向の進行方向。Forward = V+ (奥)、Backward = V- (対向)。Diamond マーカーや減速マークの斜行は Backward レーンで自動反転され、シェブロンが進行方向を指す。";
-            directionField.BindProperty(laneProp.FindPropertyRelative("direction"));
-            directionField.RegisterValueChangedCallback(_ => foldout.text = FormatLaneFoldoutTitle(idx, laneProp));
-            foldout.Add(directionField);
-
             BuildLaneTireTrackWearSection(foldout, laneProp);
             BuildLaneTintSection(foldout, laneProp);
-            BuildLaneRumbleSection(foldout, laneProp);
-            BuildLaneSpeedReductionDotLineSection(foldout, laneProp);
-            BuildLaneDecelerationMarkSection(foldout, laneProp);
 
             return wrapper;
         }
@@ -324,9 +315,7 @@ namespace MitarashiDango.RoadAssetGenerator
         {
             var labelStr = laneProp.FindPropertyRelative("label").stringValue;
             var widthVal = laneProp.FindPropertyRelative("widthMeters").floatValue;
-            var dirIdx = laneProp.FindPropertyRelative("direction").enumValueIndex;
-            var arrow = (LaneDirection)dirIdx == LaneDirection.Forward ? " ↑" : " ↓";
-            return $"[{idx}] {labelStr} ({widthVal:F2}m){arrow}";
+            return $"[{idx}] {labelStr} ({widthVal:F2}m)";
         }
 
         private void BuildLaneTintSection(Foldout parent, SerializedProperty laneProp)
@@ -353,158 +342,6 @@ namespace MitarashiDango.RoadAssetGenerator
             }
             UpdateVisibility();
             enableToggle.RegisterValueChangedCallback(_ => UpdateVisibility());
-
-            parent.Add(section);
-        }
-
-        private void BuildLaneRumbleSection(Foldout parent, SerializedProperty laneProp)
-        {
-            var section = NewLaneSubSection("Rumble Strips (減速帯)");
-
-            var enableToggle = new Toggle("Enable");
-            enableToggle.BindProperty(laneProp.FindPropertyRelative("rumbleStrip"));
-            section.Add(enableToggle);
-
-            var detailGroup = new VisualElement();
-
-            var widthField = AddBoundFloat(detailGroup, laneProp, "rumbleStripWidthMeters",  "Stripe Thickness (m)",
-                "V軸方向(進行方向)の帯1本の太さ。鋪装に塗られた帯の厚みに相当。");
-            var spacingField = AddBoundFloat(detailGroup, laneProp, "rumbleStripSpacingMeters", "Stripe Spacing (m)",
-                "V軸方向(進行方向)の帯と帯の間隔(中心間ではなく gap の長さ)。");
-            AddBoundColor(detailGroup, laneProp, "rumbleStripColor", "Stripe Color");
-            AddBoundFloat(detailGroup, laneProp, "rumbleStripStartOffsetMeters", "Start Offset (m)",
-                "タイル先頭(V=0)から最初の帯の開始位置までのオフセット。spacing/2 に設定するとパターンがタイル内中央配置になる。");
-            AddBoundFloat(detailGroup, laneProp, "rumbleStripInsetMeters", "Edge Inset (m)",
-                "車線端から帯の U 軸方向の内側終端までの距離。区画線と帯が重ならないようにスペースを作る。");
-            AddBoundFloat(detailGroup, laneProp, "rumbleStripPaintHeightFactor", "Paint Height Factor",
-                "減速帯塗装の法線マップへの寄与倍率 (既定 1.5 — 細い区画線より厚塗り)。Weathering.PaintHeightStrength と Line Edge Wear で全体スケールが調整される。");
-
-            var (tileWarn, snapBtn) = AddTileWarnAndSnap(detailGroup,
-                "Snap & center pattern",
-                "帯の周期がタイル長を整数等分するように spacing を補正し、タイル境界に均等配置されるよう start offset を再センタリング。",
-                () => SnapRumbleToTile(laneProp));
-
-            section.Add(detailGroup);
-
-            void UpdateTileWarning() => UpdateRumbleStyleTileWarning(laneProp, tileWarn, snapBtn);
-            void UpdateVisibility()
-            {
-                var on = laneProp.FindPropertyRelative("rumbleStrip").boolValue;
-                detailGroup.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
-                UpdateTileWarning();
-            }
-
-            UpdateVisibility();
-            enableToggle.RegisterValueChangedCallback(_ => UpdateVisibility());
-            widthField.RegisterValueChangedCallback(_ => UpdateTileWarning());
-            spacingField.RegisterValueChangedCallback(_ => UpdateTileWarning());
-            snapBtn.clicked += UpdateTileWarning;
-
-            TrackTileLengthChange(section, laneProp.serializedObject, UpdateTileWarning);
-
-            parent.Add(section);
-        }
-
-        private void BuildLaneSpeedReductionDotLineSection(Foldout parent, SerializedProperty laneProp)
-        {
-            var section = NewLaneSubSection("Speed Reduction Dot Line (減速ドットライン)");
-
-            var enableToggle = new Toggle("Enable");
-            enableToggle.BindProperty(laneProp.FindPropertyRelative("speedReductionDotLine"));
-            section.Add(enableToggle);
-
-            var detailGroup = new VisualElement();
-
-            AddBoundFloat(detailGroup, laneProp, "speedReductionDotLineWidthMeters",  "Dot Width (m)");
-            var heightField = AddBoundFloat(detailGroup, laneProp, "speedReductionDotLineHeightMeters", "Dot Height (m)");
-            var spacingField = AddBoundFloat(detailGroup, laneProp, "speedReductionDotLineSpacingMeters", "Dot Spacing (m)");
-            AddBoundColor(detailGroup, laneProp, "speedReductionDotLineColor", "Dot Color");
-            AddBoundFloat(detailGroup, laneProp, "speedReductionDotLineSlantMeters", "Slant (m)",
-                "ドット 2 列間の V 軸オフセット。正値: 車線内側が進行方向に向かって傾く (進行方向にドットがリーン)。負値: 逆方向。0: 矩形。Side=Both のとき右側ストロークは自動ミラー、Backward レーンは斜行が自動反転されるため、両側を持つ 2 車線道路でも単一の正値で正しい見た目になる。");
-            AddBoundFloat(detailGroup, laneProp, "speedReductionDotLineInsetMeters", "Edge Inset (m)",
-                "選択した車線端からドットの最も近い縁までの距離。区画線・路側帯との間隔を確保するために使用する。");
-            AddBoundEnum(detailGroup, laneProp, "speedReductionDotLineSide", "Side",
-                "ドットラインを配置する車線端。'Both' で両端に同じ斜行のドット列を 2 本配置。");
-            AddBoundFloat(detailGroup, laneProp, "speedReductionDotLineStartOffsetMeters", "Start Offset (m)",
-                "タイル内の V 軸方向位相オフセット (1 周期内)。");
-            AddBoundFloat(detailGroup, laneProp, "speedReductionDotLinePaintHeightFactor", "Paint Height Factor",
-                "減速ドットライン塗装の法線マップへの寄与倍率。Weathering.PaintHeightStrength と Line Edge Wear で全体スケールが調整される。");
-
-            var (tileWarn, snapBtn) = AddTileWarnAndSnap(detailGroup,
-                "Snap & center pattern",
-                "ドット周期がタイル長を整数等分するように spacing を補正し、タイル境界に均等配置されるよう start offset を再センタリング。",
-                () => SnapLaneSpeedReductionDotLineToTile(laneProp));
-
-            section.Add(detailGroup);
-
-            void UpdateTileWarning() => UpdateSpeedReductionDotLineTileWarning(laneProp, tileWarn, snapBtn);
-            void UpdateVisibility()
-            {
-                var on = laneProp.FindPropertyRelative("speedReductionDotLine").boolValue;
-                detailGroup.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
-                UpdateTileWarning();
-            }
-
-            UpdateVisibility();
-            enableToggle.RegisterValueChangedCallback(_ => UpdateVisibility());
-            heightField.RegisterValueChangedCallback(_ => UpdateTileWarning());
-            spacingField.RegisterValueChangedCallback(_ => UpdateTileWarning());
-            snapBtn.clicked += UpdateTileWarning;
-
-            TrackTileLengthChange(section, laneProp.serializedObject, UpdateTileWarning);
-
-            parent.Add(section);
-        }
-
-        private void BuildLaneDecelerationMarkSection(Foldout parent, SerializedProperty laneProp)
-        {
-            var section = NewLaneSubSection("Deceleration Marks (減速マーク / 山形マーク)");
-
-            var enableToggle = new Toggle("Enable");
-            enableToggle.tooltip = "急カーブや追突事故多発区間など、減速を要する区間およびその手前に設置される塗装路面標示。レーン中央に進行方向を指す V 字型のマークを周期的に配置する。";
-            enableToggle.BindProperty(laneProp.FindPropertyRelative("decelerationMark"));
-            section.Add(enableToggle);
-
-            var detailGroup = new VisualElement();
-
-            AddBoundColor(detailGroup, laneProp, "decelerationMarkColor", "Mark Color");
-            AddBoundFloat(detailGroup, laneProp, "decelerationMarkWidthMeters", "Mark Width (m)",
-                "U 軸方向の V 字の開口幅。レーン幅 - 2*Edge Inset を超える場合は自動でクリップされる。");
-            var heightField = AddBoundFloat(detailGroup, laneProp, "decelerationMarkHeightMeters", "Mark Height (m)",
-                "V 軸方向の V 字 1 つ分の高さ (深さ)。");
-            var spacingField = AddBoundFloat(detailGroup, laneProp, "decelerationMarkSpacingMeters", "Mark Spacing (m)",
-                "V 字マーク間の V 軸方向ギャップ。");
-            AddBoundFloat(detailGroup, laneProp, "decelerationMarkThicknessMeters", "Line Thickness (m)",
-                "V 字を構成する線の太さ (足元の垂直エッジの V 軸方向長さ)。Mark Height に対する比率として正規化される。");
-            AddBoundFloat(detailGroup, laneProp, "decelerationMarkInsetMeters", "Edge Inset (m)",
-                "レーン端から V 字の最も外側までの距離。区画線と重ならないようにするためのマージン。");
-            AddBoundFloat(detailGroup, laneProp, "decelerationMarkStartOffsetMeters", "Start Offset (m)",
-                "V 軸方向の位相オフセット (1 周期内)。");
-            AddBoundFloat(detailGroup, laneProp, "decelerationMarkPaintHeightFactor", "Paint Height Factor",
-                "減速マーク塗装の法線マップへの寄与倍率。Weathering.PaintHeightStrength と Line Edge Wear で全体スケールが調整される。");
-
-            var (tileWarn, snapBtn) = AddTileWarnAndSnap(detailGroup,
-                "Snap & center pattern",
-                "マーク周期がタイル長を整数等分するように spacing を補正し、タイル境界に均等配置されるよう start offset を再センタリング。",
-                () => SnapDecelerationMarkToTile(laneProp));
-
-            section.Add(detailGroup);
-
-            void UpdateTileWarning() => UpdateDecelerationMarkTileWarning(laneProp, tileWarn, snapBtn);
-            void UpdateVisibility()
-            {
-                var on = laneProp.FindPropertyRelative("decelerationMark").boolValue;
-                detailGroup.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
-                UpdateTileWarning();
-            }
-
-            UpdateVisibility();
-            enableToggle.RegisterValueChangedCallback(_ => UpdateVisibility());
-            heightField.RegisterValueChangedCallback(_ => UpdateTileWarning());
-            spacingField.RegisterValueChangedCallback(_ => UpdateTileWarning());
-            snapBtn.clicked += UpdateTileWarning;
-
-            TrackTileLengthChange(section, laneProp.serializedObject, UpdateTileWarning);
 
             parent.Add(section);
         }
@@ -660,7 +497,7 @@ namespace MitarashiDango.RoadAssetGenerator
             var sHeader = new VisualElement();
             sHeader.AddToClassList("stroke-header");
 
-            var sType = (LineType)styleProp.FindPropertyRelative("type").enumValueIndex;
+            var sType = (LineType)styleProp.FindPropertyRelative("type").intValue;
             var sFoldout = new Foldout
             {
                 text = $"Stroke {strokeIdx + 1}: {sType}",
@@ -690,7 +527,7 @@ namespace MitarashiDango.RoadAssetGenerator
 
             var typeProp = styleProp.FindPropertyRelative("type");
             sFoldout.TrackPropertyValue(typeProp, _ =>
-                sFoldout.text = $"Stroke {strokeIdx + 1}: {(LineType)typeProp.enumValueIndex}");
+                sFoldout.text = $"Stroke {strokeIdx + 1}: {(LineType)typeProp.intValue}");
 
             return strokeWrap;
         }
@@ -841,14 +678,12 @@ namespace MitarashiDango.RoadAssetGenerator
                 }
                 n--;
             }
-            // n == 1: タイルあたりマーク 1 個。それでも収まらなければ NaN。
+            // n == 1: タイルあたり破線 1 本。それでも収まらなければ NaN。
             var fallback = tileLength - size;
             return fallback >= minSpacing ? fallback : float.NaN;
         }
 
         // spacing をスナップして同時に offset を中央へ寄せ、パターンがタイル内で対称になるようにする。
-        // 「Snap & center」ボタン (Dashed / Diamond の LineStyle、減速帯、減速ドットライン、減速マーク) から
-        // 共有される。
         private static void SnapAndCenter(SerializedProperty sizeProp, SerializedProperty spacingProp, SerializedProperty offsetProp, float tileLength, float minSpacing)
         {
             var newSpacing = SnapSpacingToTile(sizeProp.floatValue, spacingProp.floatValue, tileLength, minSpacing);
@@ -870,8 +705,8 @@ namespace MitarashiDango.RoadAssetGenerator
 
         private void SnapLineStyleToTile(SerializedProperty styleProp)
         {
-            var lt = (LineType)styleProp.FindPropertyRelative("type").enumValueIndex;
-            if (lt != LineType.Dashed && lt != LineType.Diamond)
+            var lt = (LineType)styleProp.FindPropertyRelative("type").intValue;
+            if (lt != LineType.Dashed)
             {
                 return;
             }
@@ -881,63 +716,12 @@ namespace MitarashiDango.RoadAssetGenerator
                 return;
             }
 
-            var (sizeName, spacingName) = lt == LineType.Dashed
-                ? ("dashLengthMeters", "dashGapMeters")
-                : ("diamondSizeMeters", "diamondSpacingMeters");
             SnapAndCenter(
-                styleProp.FindPropertyRelative(sizeName),
-                styleProp.FindPropertyRelative(spacingName),
+                styleProp.FindPropertyRelative("dashLengthMeters"),
+                styleProp.FindPropertyRelative("dashGapMeters"),
                 styleProp.FindPropertyRelative("dashOffsetMeters"),
                 tileProp.floatValue,
                 minSpacing: 0.05f);
-        }
-
-        private void SnapRumbleToTile(SerializedProperty laneProp)
-        {
-            var tileProp = GetTileLengthProp(laneProp.serializedObject);
-            if (tileProp == null)
-            {
-                return;
-            }
-            // rumbleStripSpacingMeters は RoadConfig.cs 側で [Min(0.1f)]。
-            SnapAndCenter(
-                laneProp.FindPropertyRelative("rumbleStripWidthMeters"),
-                laneProp.FindPropertyRelative("rumbleStripSpacingMeters"),
-                laneProp.FindPropertyRelative("rumbleStripStartOffsetMeters"),
-                tileProp.floatValue,
-                minSpacing: 0.1f);
-        }
-
-        private void SnapLaneSpeedReductionDotLineToTile(SerializedProperty laneProp)
-        {
-            var tileProp = GetTileLengthProp(laneProp.serializedObject);
-            if (tileProp == null)
-            {
-                return;
-            }
-            // speedReductionDotLineSpacingMeters は RoadConfig.cs 側で [Min(0.1f)]。
-            SnapAndCenter(
-                laneProp.FindPropertyRelative("speedReductionDotLineHeightMeters"),
-                laneProp.FindPropertyRelative("speedReductionDotLineSpacingMeters"),
-                laneProp.FindPropertyRelative("speedReductionDotLineStartOffsetMeters"),
-                tileProp.floatValue,
-                minSpacing: 0.1f);
-        }
-
-        private void SnapDecelerationMarkToTile(SerializedProperty laneProp)
-        {
-            var tileProp = GetTileLengthProp(laneProp.serializedObject);
-            if (tileProp == null)
-            {
-                return;
-            }
-            // decelerationMarkSpacingMeters は RoadConfig.cs 側で [Min(0.5f)]。
-            SnapAndCenter(
-                laneProp.FindPropertyRelative("decelerationMarkHeightMeters"),
-                laneProp.FindPropertyRelative("decelerationMarkSpacingMeters"),
-                laneProp.FindPropertyRelative("decelerationMarkStartOffsetMeters"),
-                tileProp.floatValue,
-                minSpacing: 0.5f);
         }
 
         private VisualElement BuildLineStyleSection(string label, SerializedProperty styleProp)
@@ -949,7 +733,9 @@ namespace MitarashiDango.RoadAssetGenerator
             heading.AddToClassList("bold");
             section.Add(heading);
 
-            var typeField = new EnumField("Type");
+            // EnumField は、列挙型にない値 (削除した線種で保存したアセット) を持つプロパティにバインドすると
+            // 例外で中断し、線種を選び直せなくなる。
+            var typeField = new PopupField<string>("Type");
             typeField.BindProperty(styleProp.FindPropertyRelative("type"));
             section.Add(typeField);
 
@@ -958,13 +744,8 @@ namespace MitarashiDango.RoadAssetGenerator
 
             var dashLengthField = AddBoundFloat(section, styleProp, "dashLengthMeters", "Dash Length (m)");
             var dashGapField    = AddBoundFloat(section, styleProp, "dashGapMeters",    "Dash Gap (m)");
-            // dashOffsetMeters は Diamond の位相オフセットも兼ねる。
-            var dashOffsetField = AddBoundFloat(section, styleProp, "dashOffsetMeters", "Dash / Phase Offset (m)");
+            var dashOffsetField = AddBoundFloat(section, styleProp, "dashOffsetMeters", "Dash Offset (m)");
 
-            var diamondSizeField    = AddBoundFloat(section, styleProp, "diamondSizeMeters",    "Diamond Size (m)");
-            var diamondSpacingField = AddBoundFloat(section, styleProp, "diamondSpacingMeters", "Diamond Spacing (m)");
-            AddBoundFloat(section, styleProp, "diamondSlantMeters", "Diamond Slant (m)",
-                "平行四辺形の上下端の U 軸方向オフセット。正値で右へ傾き、負値で左へ傾く。0 で太い長方形。");
             AddBoundFloat(section, styleProp, "paintHeightFactor", "Paint Height Factor",
                 "このストロークの法線マップへの塗装高さ寄与倍率。0 = 平坦、1 = 標準、>1 = より厚塗り。Weathering.PaintHeightStrength と Line Edge Wear で全体スケールが調整される。");
 
@@ -1014,7 +795,7 @@ namespace MitarashiDango.RoadAssetGenerator
 
             var (tileWarn, snapBtn) = AddTileWarnAndSnap(section,
                 "Snap & center pattern",
-                "ストローク周期がタイル長を整数等分するように spacing を補正し、タイル境界に均等配置されるよう phase offset を再センタリング。",
+                "ストローク周期がタイル長を整数等分するように spacing を補正し、タイル境界に均等配置されるよう dash offset を再センタリング。",
                 () => SnapLineStyleToTile(styleProp));
 
             void UpdateTileWarning() => UpdateLineStyleTileWarning(styleProp, tileWarn, snapBtn);
@@ -1030,17 +811,14 @@ namespace MitarashiDango.RoadAssetGenerator
             }
             void UpdateVisibility()
             {
-                var typeIdx = styleProp.FindPropertyRelative("type").enumValueIndex;
-                var typeIsNone    = (LineType)typeIdx == LineType.None;
-                var typeIsDashed  = (LineType)typeIdx == LineType.Dashed;
-                var typeIsDiamond = (LineType)typeIdx == LineType.Diamond;
+                var type = (LineType)styleProp.FindPropertyRelative("type").intValue;
+                var typeIsNone    = type == LineType.None;
+                var typeIsDashed  = type == LineType.Dashed;
                 colorField.style.display = typeIsNone ? DisplayStyle.None : DisplayStyle.Flex;
                 widthField.style.display = typeIsNone ? DisplayStyle.None : DisplayStyle.Flex;
                 dashLengthField.style.display = typeIsDashed ? DisplayStyle.Flex : DisplayStyle.None;
                 dashGapField.style.display    = typeIsDashed ? DisplayStyle.Flex : DisplayStyle.None;
-                dashOffsetField.style.display = (typeIsDashed || typeIsDiamond) ? DisplayStyle.Flex : DisplayStyle.None;
-                diamondSizeField.style.display    = typeIsDiamond ? DisplayStyle.Flex : DisplayStyle.None;
-                diamondSpacingField.style.display = typeIsDiamond ? DisplayStyle.Flex : DisplayStyle.None;
+                dashOffsetField.style.display = typeIsDashed ? DisplayStyle.Flex : DisplayStyle.None;
                 wearFoldout.style.display = typeIsNone ? DisplayStyle.None : DisplayStyle.Flex;
                 UpdateWearVisibility();
                 UpdateTileWarning();
@@ -1053,8 +831,6 @@ namespace MitarashiDango.RoadAssetGenerator
             maskTilingField.RegisterValueChangedCallback(_ => UpdateWearVisibility());
             dashLengthField.RegisterValueChangedCallback(_ => UpdateTileWarning());
             dashGapField.RegisterValueChangedCallback(_ => UpdateTileWarning());
-            diamondSizeField.RegisterValueChangedCallback(_ => UpdateTileWarning());
-            diamondSpacingField.RegisterValueChangedCallback(_ => UpdateTileWarning());
             snapBtn.clicked += UpdateTileWarning;
 
             TrackTileLengthChange(section, styleProp.serializedObject, UpdateTileWarning);
@@ -1063,7 +839,7 @@ namespace MitarashiDango.RoadAssetGenerator
         }
 
         // -----------------------------------------------------------------
-        // タイル長警告ヘルパー(line / rumble / diamond セクションで共有)
+        // タイル長警告ヘルパー
         // -----------------------------------------------------------------
         private static (HelpBox warn, Button snap) AddTileWarnAndSnap(VisualElement parent, string buttonText, string buttonTooltip, System.Action onClick)
         {
@@ -1103,8 +879,8 @@ namespace MitarashiDango.RoadAssetGenerator
 
         private static void UpdateLineStyleTileWarning(SerializedProperty styleProp, HelpBox tileWarn, Button snapBtn)
         {
-            var lt = (LineType)styleProp.FindPropertyRelative("type").enumValueIndex;
-            if (lt != LineType.Dashed && lt != LineType.Diamond)
+            var lt = (LineType)styleProp.FindPropertyRelative("type").intValue;
+            if (lt != LineType.Dashed)
             {
                 ApplyTileWarning(tileWarn, snapBtn, false, null);
                 return;
@@ -1116,13 +892,8 @@ namespace MitarashiDango.RoadAssetGenerator
                 return;
             }
             var tile = tileProp.floatValue;
-            var (size, spacing, kind) = lt == LineType.Dashed
-                ? (styleProp.FindPropertyRelative("dashLengthMeters").floatValue,
-                   styleProp.FindPropertyRelative("dashGapMeters").floatValue,
-                   "dash")
-                : (styleProp.FindPropertyRelative("diamondSizeMeters").floatValue,
-                   styleProp.FindPropertyRelative("diamondSpacingMeters").floatValue,
-                   "diamond");
+            var size = styleProp.FindPropertyRelative("dashLengthMeters").floatValue;
+            var spacing = styleProp.FindPropertyRelative("dashGapMeters").floatValue;
             if (TileLengthMatches(size, spacing, tile))
             {
                 ApplyTileWarning(tileWarn, snapBtn, false, null);
@@ -1131,91 +902,7 @@ namespace MitarashiDango.RoadAssetGenerator
             {
                 var period = size + spacing;
                 ApplyTileWarning(tileWarn, snapBtn, true,
-                    $"Tile length ({tile:F1}m) is not an integer multiple of {kind} period ({period:F2}m). Pattern will tear when tiled.");
-            }
-        }
-
-        private static void UpdateRumbleStyleTileWarning(SerializedProperty laneProp, HelpBox tileWarn, Button snapBtn)
-        {
-            if (!laneProp.FindPropertyRelative("rumbleStrip").boolValue)
-            {
-                ApplyTileWarning(tileWarn, snapBtn, false, null);
-                return;
-            }
-            var tileProp = GetTileLengthProp(laneProp.serializedObject);
-            if (tileProp == null)
-            {
-                ApplyTileWarning(tileWarn, snapBtn, false, null);
-                return;
-            }
-            var tile = tileProp.floatValue;
-            var w = laneProp.FindPropertyRelative("rumbleStripWidthMeters").floatValue;
-            var sp = laneProp.FindPropertyRelative("rumbleStripSpacingMeters").floatValue;
-            if (TileLengthMatches(w, sp, tile))
-            {
-                ApplyTileWarning(tileWarn, snapBtn, false, null);
-            }
-            else
-            {
-                var period = w + sp;
-                ApplyTileWarning(tileWarn, snapBtn, true,
-                    $"Tile length ({tile:F1}m) is not an integer multiple of rumble period ({period:F2}m). Spacing will be uneven at tile seams.");
-            }
-        }
-
-        private static void UpdateSpeedReductionDotLineTileWarning(SerializedProperty laneProp, HelpBox tileWarn, Button snapBtn)
-        {
-            if (!laneProp.FindPropertyRelative("speedReductionDotLine").boolValue)
-            {
-                ApplyTileWarning(tileWarn, snapBtn, false, null);
-                return;
-            }
-            var tileProp = GetTileLengthProp(laneProp.serializedObject);
-            if (tileProp == null)
-            {
-                ApplyTileWarning(tileWarn, snapBtn, false, null);
-                return;
-            }
-            var tile = tileProp.floatValue;
-            var h = laneProp.FindPropertyRelative("speedReductionDotLineHeightMeters").floatValue;
-            var sp = laneProp.FindPropertyRelative("speedReductionDotLineSpacingMeters").floatValue;
-            if (TileLengthMatches(h, sp, tile))
-            {
-                ApplyTileWarning(tileWarn, snapBtn, false, null);
-            }
-            else
-            {
-                var period = h + sp;
-                ApplyTileWarning(tileWarn, snapBtn, true,
-                    $"Tile length ({tile:F1}m) is not an integer multiple of dot period ({period:F2}m). Pattern will tear when tiled.");
-            }
-        }
-
-        private static void UpdateDecelerationMarkTileWarning(SerializedProperty laneProp, HelpBox tileWarn, Button snapBtn)
-        {
-            if (!laneProp.FindPropertyRelative("decelerationMark").boolValue)
-            {
-                ApplyTileWarning(tileWarn, snapBtn, false, null);
-                return;
-            }
-            var tileProp = GetTileLengthProp(laneProp.serializedObject);
-            if (tileProp == null)
-            {
-                ApplyTileWarning(tileWarn, snapBtn, false, null);
-                return;
-            }
-            var tile = tileProp.floatValue;
-            var h = laneProp.FindPropertyRelative("decelerationMarkHeightMeters").floatValue;
-            var sp = laneProp.FindPropertyRelative("decelerationMarkSpacingMeters").floatValue;
-            if (TileLengthMatches(h, sp, tile))
-            {
-                ApplyTileWarning(tileWarn, snapBtn, false, null);
-            }
-            else
-            {
-                var period = h + sp;
-                ApplyTileWarning(tileWarn, snapBtn, true,
-                    $"Tile length ({tile:F1}m) is not an integer multiple of mark period ({period:F2}m). Pattern will tear when tiled.");
+                    $"Tile length ({tile:F1}m) is not an integer multiple of dash period ({period:F2}m). Pattern will tear when tiled.");
             }
         }
 
@@ -1408,7 +1095,7 @@ namespace MitarashiDango.RoadAssetGenerator
                 return;
             }
 
-            // Dashed と Diamond は簡易的な破線表示を共有する。正確な見た目は生成テクスチャ側を優先する。
+            // Dashed は簡易的な破線表示とする。正確な見た目は生成テクスチャ側を優先する。
             const int dashes = 6;
             var dashH = rect.height / (dashes * 2);
             for (var i = 0; i < dashes; i++)
@@ -1633,13 +1320,9 @@ namespace MitarashiDango.RoadAssetGenerator
             return f;
         }
 
-        private static EnumField AddBoundEnum(VisualElement parent, SerializedProperty owner, string relativeName, string label, string tooltip = null)
+        private static EnumField AddBoundEnum(VisualElement parent, SerializedProperty owner, string relativeName, string label)
         {
             var f = new EnumField(label);
-            if (!string.IsNullOrEmpty(tooltip))
-            {
-                f.tooltip = tooltip;
-            }
             f.BindProperty(owner.FindPropertyRelative(relativeName));
             parent.Add(f);
             return f;

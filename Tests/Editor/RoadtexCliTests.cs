@@ -8,6 +8,9 @@ namespace MitarashiDango.RoadAssetGenerator.Tests
 {
     public class RoadtexCliTests
     {
+        // Diamond を削除する前に保存したアセットは、線種の値として 3 を持つ。
+        private const LineType TypeSavedAsDiamond = (LineType)3;
+
         private static readonly TestCaseData[] BuiltInPresets =
         {
             new TestCaseData(RoadConfig.PresetMountainRoad_NoOvertaking()).SetName("MountainRoad_NoOvertaking"),
@@ -154,7 +157,7 @@ namespace MitarashiDango.RoadAssetGenerator.Tests
         public void ReportsAConfigThatCannotBeWrittenWithoutGeneratingAnything()
         {
             var config = RoadConfig.PresetNoLaneMarkings();
-            config.lines[0].strokes[0].type = LineType.Diamond;
+            config.lines[0].strokes[0].type = TypeSavedAsDiamond;
 
             var outcome = RoadtexCli.Generate(config, OptionsFor(RoadtexGenerateOptions.AlbedoMap));
 

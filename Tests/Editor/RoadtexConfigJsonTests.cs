@@ -7,6 +7,9 @@ namespace MitarashiDango.RoadAssetGenerator.Tests
 {
     public class RoadtexConfigJsonTests
     {
+        // Diamond を削除する前に保存したアセットは、線種の値として 3 を持つ。
+        private const LineType TypeSavedAsDiamond = (LineType)3;
+
         [Test]
         public void WritesEveryFieldOfARoadWithoutMarkings()
         {
@@ -186,12 +189,12 @@ namespace MitarashiDango.RoadAssetGenerator.Tests
         }
 
         [Test]
-        public void ReportsAStrokeTypeThatRoadtexCannotDraw()
+        public void ReportsAStrokeWhoseTypeIsNotAvailable()
         {
             var config = RoadWithOnlyLine(LineConfig.Double(
                 "Center",
                 new LineStyle { type = LineType.Solid },
-                new LineStyle { type = LineType.Diamond },
+                new LineStyle { type = TypeSavedAsDiamond },
                 0.3f));
 
             var written = RoadtexConfigJson.TryWrite(config, texture => null, out var json, out var problems);
@@ -200,7 +203,9 @@ namespace MitarashiDango.RoadAssetGenerator.Tests
             Assert.That(json, Is.Null);
             Assert.That(problems.Count, Is.EqualTo(1));
             Assert.That(problems[0].Location, Is.EqualTo("lines[0].strokes[1].type"));
-            Assert.That(problems[0].Message, Is.EqualTo("line type Diamond is not supported"));
+            Assert.That(
+                problems[0].Message,
+                Is.EqualTo("line type 3 is not available; select another type"));
         }
 
         [Test]

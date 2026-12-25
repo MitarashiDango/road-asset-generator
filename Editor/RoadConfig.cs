@@ -4,18 +4,11 @@ using UnityEngine;
 
 namespace MitarashiDango.RoadAssetGenerator
 {
-    public enum LineType { None, Solid, Dashed, Diamond }
+    public enum LineType { None, Solid, Dashed }
     public enum NoiseStyle { Smooth, Standard, Aggregate, Coarse, Worn, Concrete }
     public enum PipelineTarget { AutoDetect, BuiltIn, URP }
     public enum TextureResolution { _512 = 512, _1024 = 1024, _2048 = 2048, _4096 = 4096 }
-    public enum SpeedReductionDotLineSide { Left, Right, Both }
     public enum WearMaskTiling { StretchAlongV, RepeatAlongV }
-
-    /// <summary>
-    /// レーンごとの進行方向 (V 軸方向)。Forward = V+ (視点 V=0 から遠ざかる方向)、
-    /// Backward = V- (対向)。減速マークの Slant 自動反転に利用される。
-    /// </summary>
-    public enum LaneDirection { Forward, Backward }
 
     /// <summary>1 本の線ストロークを描画するための見た目設定。</summary>
     [Serializable]
@@ -29,14 +22,8 @@ namespace MitarashiDango.RoadAssetGenerator
         [Min(0.05f)] public float dashLengthMeters = 5f;
         [Min(0.05f)] public float dashGapMeters = 5f;
 
-        // V 軸方向の位相オフセット (Dashed と Diamond で共有)。テクスチャ上端 (V=0) からの距離。
+        // V 軸方向の位相オフセット。テクスチャ上端 (V=0) からの距離。
         public float dashOffsetMeters = 2.5f;
-
-        // Diamond 専用パラメータ。V 軸方向に繰り返される斜行した平行四辺形。
-        // 既定: Diamond Size 1.0 m + Diamond Spacing 1.0 m = 2.0 m 周期。タイル長 10 m を 5 等分する。
-        [Min(0.05f)] public float diamondSizeMeters = 1.0f;
-        [Min(0.05f)] public float diamondSpacingMeters = 1.0f;
-        public float diamondSlantMeters = 0.3f;
 
         /// <summary>
         /// このストロークが高さマップ (およびそれを介して法線マップ) に与える塗装厚みの倍率。
@@ -65,9 +52,6 @@ namespace MitarashiDango.RoadAssetGenerator
                 dashLengthMeters = dashLengthMeters,
                 dashGapMeters = dashGapMeters,
                 dashOffsetMeters = dashOffsetMeters,
-                diamondSizeMeters = diamondSizeMeters,
-                diamondSpacingMeters = diamondSpacingMeters,
-                diamondSlantMeters = diamondSlantMeters,
                 paintHeightFactor = paintHeightFactor,
                 lineWeatheringOverride = lineWeatheringOverride,
                 wearOverrideValue = wearOverrideValue,
@@ -112,7 +96,7 @@ namespace MitarashiDango.RoadAssetGenerator
 
         /// <summary>
         /// この境界線が U 軸方向に占める範囲 (スロット) を計算する。配置軸は
-        /// ストロークを置く位置 (= ベイカーが利用する境界座標)。ストローク幅が左右対称なら
+        /// ストロークを置く位置。ストローク幅が左右対称なら
         /// <paramref name="leftHalf"/> と <paramref name="rightHalf"/> は等しい。
         /// </summary>
         /// <param name="leftHalf">スロット左端から配置軸までの距離。</param>
@@ -180,12 +164,6 @@ namespace MitarashiDango.RoadAssetGenerator
         public string label = "Lane";
         [Min(0.5f)] public float widthMeters = 3.0f;
 
-        /// <summary>
-        /// V 軸方向の進行方向。減速マークに影響し、Backward レーンでは Slant が自動反転されるため、
-        /// シェブロンは常に進行方向を指す。
-        /// </summary>
-        public LaneDirection direction = LaneDirection.Forward;
-
         // ---- レーン単位のタイヤ跡摩耗 ----
         // 全体設定 (Weathering.tireTrackWear) に加算されるレーン固有の追加摩耗。
         // 例: 全体 0.2 + レーン 0.3 → このレーンの実効摩耗強度は 0.5 (最大 1.0)。
@@ -200,57 +178,6 @@ namespace MitarashiDango.RoadAssetGenerator
         public bool surfaceTint = false;
         public Color surfaceTintColor = new Color(0.55f, 0.20f, 0.18f);
         [Range(0f, 1f)] public float surfaceTintStrength = 0.7f;
-
-        // ---- 減速帯 (Rumble Strips) ----
-        // 既定: Stripe Thickness 0.30 m + Stripe Spacing 0.70 m = 1.0 m 周期。タイル長 10 m を 10 等分する。
-        // 路面凹凸構造指針の標準寸法に準拠。
-        public bool rumbleStrip = false;
-        [Min(0.05f)] public float rumbleStripWidthMeters = 0.30f;
-        [Min(0.1f)]  public float rumbleStripSpacingMeters = 0.70f;
-        public Color rumbleStripColor = Color.white;
-        // V 軸の位相オフセット。Spacing / 2 を既定値にして、パターンをタイル内で中央寄せにする。
-        public float rumbleStripStartOffsetMeters = 0.35f;
-        // 区画線と帯が重ならないようにするための、レーン端からの U 軸方向のインセット。
-        [Min(0f)] public float rumbleStripInsetMeters = 0.20f;
-        // 減速帯は細い区画線より厚塗りされる傾向にあるため、既定 1.5 倍。
-        [Min(0f)] public float rumbleStripPaintHeightFactor = 1.5f;
-
-        // ---- 減速ドットライン (Speed Reduction Dot Line) ----
-        // 国土交通省関東地方整備局による正式名称。レーン端に沿って斜行した平行四辺形 (ドット) が
-        // 一定間隔で並び、視覚的に走行速度を抑制する効果を狙った路面標示。
-        // 既定: Dot Height 1.0 m + Dot Spacing 1.0 m = 2.0 m 周期。タイル長 10 m を 5 等分する。
-        public bool speedReductionDotLine = false;
-        [Min(0.05f)] public float speedReductionDotLineWidthMeters = 0.30f;
-        [Min(0.05f)] public float speedReductionDotLineHeightMeters = 1.0f;
-        [Min(0.1f)]  public float speedReductionDotLineSpacingMeters = 1.0f;
-        public Color speedReductionDotLineColor = Color.white;
-        public float speedReductionDotLineStartOffsetMeters = 0.5f;
-        public float speedReductionDotLineSlantMeters = 0.3f;
-        // 選択したレーン端からドットの最も近い縁までの距離(0 以上)。
-        [Min(0f)] public float speedReductionDotLineInsetMeters = 0.20f;
-        public SpeedReductionDotLineSide speedReductionDotLineSide = SpeedReductionDotLineSide.Right;
-        [Min(0f)] public float speedReductionDotLinePaintHeightFactor = 1.0f;
-
-        // ---- 減速マーク (山形マーク / Deceleration Marks) ----
-        // レーン中央に進行方向を指す V 字型マークを V 軸方向へ周期的に配置する。
-        // 急カーブや追突事故多発区間など、減速を要する区間およびその手前に設置される塗装路面標示。
-        // 既定: Mark Height 1.0 m + Mark Spacing 4.0 m = 5.0 m 周期。タイル長 10 m を 2 等分する。
-        // Line Thickness 0.20 m は政令の標準型に準拠。
-        public bool decelerationMark = false;
-        public Color decelerationMarkColor = Color.white;
-        // V 字の開口幅 (U 軸方向)。
-        [Min(0.3f)] public float decelerationMarkWidthMeters = 2.0f;
-        // V 字の深さ (V 軸方向のマーク 1 つ分の高さ)。
-        [Min(0.2f)] public float decelerationMarkHeightMeters = 1.0f;
-        // V 字マーク間の間隔 (V 軸方向)。
-        [Min(0.5f)] public float decelerationMarkSpacingMeters = 4.0f;
-        // V 字を構成する線の太さ。
-        [Min(0.05f)] public float decelerationMarkThicknessMeters = 0.2f;
-        // V 軸の位相オフセット。Spacing / 2 を既定値にして、パターンをタイル内で中央寄せにする。
-        public float decelerationMarkStartOffsetMeters = 2.0f;
-        // レーン端からの U 軸インセット (区画線とマークが重ならないようにする)。
-        [Min(0f)] public float decelerationMarkInsetMeters = 0.3f;
-        [Min(0f)] public float decelerationMarkPaintHeightFactor = 1.0f;
     }
 
     [Serializable]
@@ -281,15 +208,13 @@ namespace MitarashiDango.RoadAssetGenerator
         [Range(0f, 1f)] public float lineEdgeFade = 0.08f;
         // タイヤ跡によるレーン中央付近の劣化強度。レーンごとの追加調整は LaneConfig.tireTrackWearBoost で行う。
         [Range(0f, 1f)] public float tireTrackWear = 0.0f;
-        // タイヤ跡が路面標示 (境界線・減速マーク等) に与える摩耗の強度。
-        // 0 = 標示はタイヤ跡の影響を受けない、1 = タイヤ跡上で標示が完全に下地色へ近づく。
+        // タイヤ跡が境界線に与える摩耗の強度。
+        // 0 = 境界線はタイヤ跡の影響を受けない、1 = タイヤ跡上で境界線が完全に下地色へ近づく。
         [Range(0f, 1f)] public float tireTrackMarkingWearStrength = 0.5f;
         [Min(0.05f)] public float defaultTireTrackWidthMeters = 1.08f;
         [Min(0f)] public float defaultTireTrackSpacingMeters = 1.70f;
         public Color defaultTireTrackColor = new Color(0.05f, 0.05f, 0.06f);
         [Range(0f, 1f)] public float defaultTireTrackOpacity = 0.30f;
-        public bool repairPatches = false;
-        [Range(0, 8)] public int repairPatchCount = 2;
         public bool wetSurface = false;
         // 法線マップへの塗装高さ寄与の全体倍率。0 = 塗装の凸なし。
         [Range(0f, 3f)] public float paintHeightStrength = 1.0f;
@@ -426,7 +351,7 @@ namespace MitarashiDango.RoadAssetGenerator
 
         public static RoadConfig PresetFourLane()
         {
-            // 4 車線・中央二重黄実線、車線間白破線。日本の左側通行を想定して左側 2 車線を Forward にする。
+            // 4 車線・中央二重黄実線、車線間白破線。
             var c = new RoadConfig();
             c.leftShoulder.widthMeters = 1.0f;
             c.rightShoulder.widthMeters = 1.0f;
@@ -436,7 +361,6 @@ namespace MitarashiDango.RoadAssetGenerator
                 {
                     label = $"Lane {i + 1}",
                     widthMeters = 3.25f,
-                    direction = i < 2 ? LaneDirection.Forward : LaneDirection.Backward,
                 });
             }
             c.lines = new List<LineConfig>
@@ -446,7 +370,7 @@ namespace MitarashiDango.RoadAssetGenerator
                 LineConfig.Double("Center (Double Yellow)",
                     MakeYellowLine(LineType.Solid),
                     MakeYellowLine(LineType.Solid),
-                    spacing: 0.15f),
+                    spacing: 0.30f),
                 LineConfig.Single("Lane Divider", MakeWhiteLine(LineType.Dashed)),
                 LineConfig.Single("Right Edge",  MakeWhiteLine(LineType.Solid)),
             };
@@ -504,7 +428,6 @@ namespace MitarashiDango.RoadAssetGenerator
             {
                 label = laneLabel,
                 widthMeters = laneWidth,
-                direction = LaneDirection.Forward,
             });
             return c;
         }
@@ -514,8 +437,8 @@ namespace MitarashiDango.RoadAssetGenerator
             var c = new RoadConfig();
             c.leftShoulder.widthMeters = shoulder;
             c.rightShoulder.widthMeters = shoulder;
-            c.lanes.Add(new LaneConfig { label = "Lane (forward)",  widthMeters = 3.0f, direction = LaneDirection.Forward });
-            c.lanes.Add(new LaneConfig { label = "Lane (oncoming)", widthMeters = 3.0f, direction = LaneDirection.Backward });
+            c.lanes.Add(new LaneConfig { label = "Lane (forward)",  widthMeters = 3.0f });
+            c.lanes.Add(new LaneConfig { label = "Lane (oncoming)", widthMeters = 3.0f });
             return c;
         }
 

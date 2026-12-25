@@ -193,7 +193,7 @@ namespace MitarashiDango.RoadAssetGenerator
                 default:
                     problems.Add(new RoadtexProblem(
                         $"{location}.type",
-                        $"line type {stroke.type} is not supported"));
+                        $"line type {stroke.type} is not available; select another type"));
                     break;
             }
             json.EndObject();
