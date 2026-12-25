@@ -83,14 +83,61 @@
       <engine:VisualElement name="lines-container" class="indented" />
     </engine:Foldout>
 
-    <!-- アスファルト -->
-    <engine:Foldout name="asphalt-foldout" text="Asphalt (路面)" value="true">
+    <!-- 下地 -->
+    <engine:Foldout name="surface-foldout" text="Surface (路面)" value="true">
       <engine:VisualElement class="indented">
-        <editor:ColorField label="Base Color"      binding-path="config.asphalt.baseColor" />
-        <engine:EnumField  label="Noise Style"     binding-path="config.asphalt.noiseStyle" />
-        <engine:Slider     label="Noise Intensity" binding-path="config.asphalt.noiseIntensity" low-value="0" high-value="2" show-input-field="true" />
-        <engine:Slider     label="Bright Specks"   binding-path="config.asphalt.brightSpeckAmount" low-value="0" high-value="0.05" show-input-field="true" />
-        <engine:Slider     label="Dark Specks"     binding-path="config.asphalt.darkSpeckAmount" low-value="0" high-value="0.05" show-input-field="true" />
+        <engine:Label text="Color" class="bold" />
+        <engine:EnumField label="Source" binding-path="config.surface.colorSource" />
+        <engine:VisualElement name="surface-color-procedural">
+          <editor:ColorField label="Base Color"      binding-path="config.surface.baseColor" />
+          <engine:Slider     label="Bright Specks"   binding-path="config.surface.brightSpeckAmount" low-value="0" high-value="0.05" show-input-field="true" />
+          <engine:Slider     label="Dark Specks"     binding-path="config.surface.darkSpeckAmount" low-value="0" high-value="0.05" show-input-field="true" />
+        </engine:VisualElement>
+        <engine:VisualElement name="surface-color-image">
+          <editor:ObjectField label="Image" binding-path="config.surface.colorImage" allow-scene-objects="false" class="surface-image-field" />
+          <engine:Slider label="Flatten Strength" binding-path="config.surface.flattenStrength" low-value="0" high-value="1" show-input-field="true" tooltip="写真の照明の偏りによる緩やかな明暗差を取り除く強度。0 で無効。" />
+          <engine:Slider label="Flatten Radius" binding-path="config.surface.flattenRadiusRatio" low-value="0.01" high-value="0.5" show-input-field="true" tooltip="取り除く明暗差の大きさ。画像の辺に対する比率で指定します。値を小さくするほど、細かい明暗差まで取り除きます。" />
+        </engine:VisualElement>
+
+        <engine:Label text="Height" class="bold" />
+        <engine:EnumField label="Source" binding-path="config.surface.heightSource" tooltip="Noise = 手続き生成のノイズ、Image = 高さの画像、Luminance = Color の画像の明るさから推定 (Color の Source が Image の場合のみ)、None = 平坦。" />
+        <engine:VisualElement name="surface-height-noise">
+          <engine:EnumField  label="Noise Style"     binding-path="config.surface.noiseStyle" />
+          <engine:Slider     label="Noise Intensity" binding-path="config.surface.noiseIntensity" low-value="0" high-value="2" show-input-field="true" />
+        </engine:VisualElement>
+        <engine:VisualElement name="surface-height-image">
+          <editor:ObjectField label="Image" binding-path="config.surface.heightImage.texture" allow-scene-objects="false" class="surface-image-field" />
+          <engine:EnumField label="Channel" binding-path="config.surface.heightImage.channel" />
+          <engine:Toggle label="Invert" binding-path="config.surface.heightImage.invert" />
+        </engine:VisualElement>
+        <engine:FloatField name="surface-height-range" label="Range (mm)" binding-path="config.surface.heightRangeMillimeters" tooltip="Image = 画像の黒から白までの高低差。Luminance = 最も暗い部分から最も明るい部分までの高低差。" />
+        <engine:Toggle name="surface-height-luminance-invert" label="Invert" binding-path="config.surface.invertLuminanceHeight" tooltip="ON にすると、暗い部分を高くします。" />
+
+        <engine:Label text="Smoothness" class="bold" />
+        <engine:EnumField label="Source" binding-path="config.surface.smoothnessSource" />
+        <engine:VisualElement name="surface-smoothness-image">
+          <editor:ObjectField label="Image" binding-path="config.surface.smoothnessImage.texture" allow-scene-objects="false" class="surface-image-field" />
+          <engine:EnumField label="Channel" binding-path="config.surface.smoothnessImage.channel" />
+          <engine:Toggle label="Invert" binding-path="config.surface.smoothnessImage.invert" tooltip="Roughness の画像を使う場合は ON にします。" />
+        </engine:VisualElement>
+
+        <engine:Label text="AO" class="bold" />
+        <engine:EnumField label="Source" binding-path="config.surface.aoSource" />
+        <engine:VisualElement name="surface-ao-image">
+          <editor:ObjectField label="Image" binding-path="config.surface.aoImage.texture" allow-scene-objects="false" class="surface-image-field" />
+          <engine:EnumField label="Channel" binding-path="config.surface.aoImage.channel" />
+          <engine:Toggle label="Invert" binding-path="config.surface.aoImage.invert" />
+        </engine:VisualElement>
+
+        <engine:VisualElement name="surface-image-layout">
+          <engine:Label text="Image Layout" class="bold" />
+          <engine:FloatField label="Image Size U (m)" binding-path="config.surface.imageSizeUMeters" tooltip="画像 1 枚が路面の幅方向に占める実寸。Seam Blend で継ぎ目を取り除いた後の寸法を指定します。すべての画像で共有します。" />
+          <engine:FloatField label="Image Size V (m)" binding-path="config.surface.imageSizeVMeters" tooltip="画像 1 枚が進行方向に占める実寸。タイル長を整数等分する値にします。" />
+          <engine:VisualElement name="surface-image-size-warning" />
+          <engine:Toggle label="Seam Blend U" binding-path="config.surface.seamBlendU" tooltip="画像の左右の端を重ねて、幅方向の継ぎ目を取り除きます。道路全幅に 1 回だけ割り当てる画像と、継ぎ目のない画像では OFF にします。" />
+          <engine:Toggle label="Seam Blend V" binding-path="config.surface.seamBlendV" tooltip="画像の上下の端を重ねて、進行方向の継ぎ目を取り除きます。継ぎ目のない画像では OFF にします。" />
+          <engine:Slider label="Seam Overlap" binding-path="config.surface.seamBlendOverlapRatio" low-value="0.01" high-value="0.5" show-input-field="true" tooltip="重ね合わせる帯の幅。画像の辺に対する比率で指定します。" />
+        </engine:VisualElement>
       </engine:VisualElement>
     </engine:Foldout>
 
@@ -100,6 +147,7 @@
         <engine:Slider label="Line Edge Wear"   binding-path="config.weathering.lineWear"        low-value="0" high-value="1" show-input-field="true" tooltip="法線マップ上の塗装高さを減衰させる (1 で完全摩耗・平坦) と同時に、エッジに色ノイズを加える。" />
         <engine:Slider label="Line Fade"        binding-path="config.weathering.lineFade"        low-value="0" high-value="1" show-input-field="true" />
         <engine:Slider label="Line Edge Fade"   binding-path="config.weathering.lineEdgeFade"    low-value="0" high-value="1" show-input-field="true" tooltip="路面標示の U/V 端を下地色になじませる強度。0 で端までシャープ、値を上げるほど塗装端が薄くなります。" />
+        <engine:FloatField label="Line Edge Fade Width (mm)" binding-path="config.weathering.lineEdgeFadeWidthMillimeters" tooltip="線の外周から内側へ、下地色になじませる帯の幅。" />
         <engine:Slider label="Tire Track Wear"  binding-path="config.weathering.tireTrackWear"  low-value="0" high-value="1" show-input-field="true" tooltip="路面全体に適用される基本タイヤ跡摩耗。各車線の Tire Track Wear Boost と加算される。" />
         <engine:Slider label="Marking Wear from Tire Tracks" binding-path="config.weathering.tireTrackMarkingWearStrength" low-value="0" high-value="1" show-input-field="true" tooltip="タイヤ跡の上にある境界線を下地色に寄せて摩耗表現する強度。0 = 影響なし、1 = 完全フェード。" />
         <engine:FloatField label="Default Tire Track Width (m)" binding-path="config.weathering.defaultTireTrackWidthMeters" tooltip="レーン側の Override Appearance が OFF のときに使用する、タイヤ跡 1 本の見た目上のおおよその幅。" />

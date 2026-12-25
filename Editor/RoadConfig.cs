@@ -1,11 +1,16 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace MitarashiDango.RoadAssetGenerator
 {
     public enum LineType { None, Solid, Dashed }
     public enum NoiseStyle { Smooth, Standard, Aggregate, Coarse, Worn, Concrete }
+    public enum SurfaceColorSource { Procedural, Image }
+    public enum SurfaceHeightSource { Noise, Image, Luminance, None }
+    public enum SurfaceValueSource { Procedural, Image }
+    public enum ImageChannel { Luminance, R, G, B, A }
     public enum PipelineTarget { AutoDetect, BuiltIn, URP }
     public enum TextureResolution { _512 = 512, _1024 = 1024, _2048 = 2048, _4096 = 4096 }
     public enum WearMaskTiling { StretchAlongV, RepeatAlongV }
@@ -189,13 +194,49 @@ namespace MitarashiDango.RoadAssetGenerator
     }
 
     [Serializable]
-    public class AsphaltConfig
+    public class ChannelImage
     {
+        public Texture2D texture;
+        public ImageChannel channel = ImageChannel.Luminance;
+        public bool invert = false;
+    }
+
+    [Serializable]
+    public class SurfaceConfig
+    {
+        public SurfaceColorSource colorSource = SurfaceColorSource.Procedural;
         public Color baseColor = new Color(74f / 255f, 72f / 255f, 68f / 255f);
-        public NoiseStyle noiseStyle = NoiseStyle.Standard;
-        [Range(0f, 2f)] public float noiseIntensity = 1f;
         [Range(0f, 0.05f)] public float brightSpeckAmount = 0.015f;
         [Range(0f, 0.05f)] public float darkSpeckAmount = 0.008f;
+        public Texture2D colorImage;
+        [Range(0f, 1f)] public float flattenStrength = 0f;
+        [Range(0.01f, 0.5f)] public float flattenRadiusRatio = 0.25f;
+
+        public SurfaceHeightSource heightSource = SurfaceHeightSource.Noise;
+        public NoiseStyle noiseStyle = NoiseStyle.Standard;
+        [Range(0f, 2f)] public float noiseIntensity = 1f;
+        public ChannelImage heightImage = new ChannelImage();
+        [Min(0f)] public float heightRangeMillimeters = 2f;
+        public bool invertLuminanceHeight = false;
+
+        public SurfaceValueSource smoothnessSource = SurfaceValueSource.Procedural;
+        public ChannelImage smoothnessImage = new ChannelImage();
+
+        public SurfaceValueSource aoSource = SurfaceValueSource.Procedural;
+        public ChannelImage aoImage = new ChannelImage();
+
+        // 継ぎ目を取り除いた後の画像 1 枚が路面上で占める実寸。全チャンネルの画像で共有する。
+        [Min(0.01f)] public float imageSizeUMeters = 2f;
+        [Min(0.01f)] public float imageSizeVMeters = 2f;
+        public bool seamBlendU = true;
+        public bool seamBlendV = true;
+        [Range(0.01f, 0.5f)] public float seamBlendOverlapRatio = 0.15f;
+
+        public bool UsesImage =>
+            colorSource == SurfaceColorSource.Image
+            || heightSource == SurfaceHeightSource.Image
+            || smoothnessSource == SurfaceValueSource.Image
+            || aoSource == SurfaceValueSource.Image;
     }
 
     [Serializable]
@@ -206,6 +247,7 @@ namespace MitarashiDango.RoadAssetGenerator
         [Range(0f, 1f)] public float lineFade = 0.08f;
         // 路面標示の U/V 端を下地色になじませる強度。0 = 端までシャープ。
         [Range(0f, 1f)] public float lineEdgeFade = 0.08f;
+        [Min(0f)] public float lineEdgeFadeWidthMillimeters = 8f;
         // タイヤ跡によるレーン中央付近の劣化強度。レーンごとの追加調整は LaneConfig.tireTrackWearBoost で行う。
         [Range(0f, 1f)] public float tireTrackWear = 0.0f;
         // タイヤ跡が境界線に与える摩耗の強度。
@@ -267,7 +309,7 @@ namespace MitarashiDango.RoadAssetGenerator
         // 境界線。lines.Count == lanes.Count + 1 を維持する必要がある。
         // lines[0] = 左外側線、lines[N] = 右外側線、lines[i] = lane[i-1] と lane[i] の間。
         public List<LineConfig> lines = new List<LineConfig>();
-        public AsphaltConfig asphalt = new AsphaltConfig();
+        [FormerlySerializedAs("asphalt")] public SurfaceConfig surface = new SurfaceConfig();
         public WeatheringConfig weathering = new WeatheringConfig();
         public OutputConfig output = new OutputConfig();
 

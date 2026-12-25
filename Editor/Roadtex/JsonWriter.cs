@@ -50,10 +50,15 @@ namespace MitarashiDango.RoadAssetGenerator
             AppendString(value);
         }
 
+        public static string Format(float value)
+        {
+            return value.ToString("R", CultureInfo.InvariantCulture);
+        }
+
         public void Value(float value)
         {
             BeginValue();
-            text.Append(value.ToString("R", CultureInfo.InvariantCulture));
+            text.Append(Format(value));
         }
 
         public void Value(int value)

@@ -183,6 +183,34 @@ namespace MitarashiDango.RoadAssetGenerator.Tests
         }
 
         [Test]
+        public void GeneratesARoadWhoseSurfaceUsesImagesInTheProject()
+        {
+            var images = RoadAssetGeneration.Run(config, false);
+            Assume.That(images.Problems, Is.Empty);
+            config.surface.colorSource = SurfaceColorSource.Image;
+            config.surface.colorImage = AssetDatabase.LoadAssetAtPath<Texture2D>(outputFolder + "/test_albedo.png");
+            config.surface.heightSource = SurfaceHeightSource.Luminance;
+            config.surface.smoothnessSource = SurfaceValueSource.Image;
+            config.surface.smoothnessImage = new ChannelImage
+            {
+                texture = AssetDatabase.LoadAssetAtPath<Texture2D>(outputFolder + "/test_metallicSmoothness.png"),
+                channel = ImageChannel.A,
+            };
+            config.surface.aoSource = SurfaceValueSource.Image;
+            config.surface.aoImage = new ChannelImage
+            {
+                texture = AssetDatabase.LoadAssetAtPath<Texture2D>(outputFolder + "/test_ao.png"),
+            };
+            config.output.namePrefix = "fromImages";
+
+            var outcome = RoadAssetGeneration.Run(config, false);
+
+            Assert.That(outcome.Problems, Is.Empty);
+            Assert.That(outcome.Result.warnings, Is.Empty);
+            Assert.That(outputFolder + "/fromImages_albedo.png", Does.Exist);
+        }
+
+        [Test]
         public void ReportsTheErrorsOfRoadtexWithoutCreatingAnyTextureOrMaterial()
         {
             config.output.textureLengthMeters = 0f;

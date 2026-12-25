@@ -31,6 +31,8 @@ namespace MitarashiDango.RoadAssetGenerator
         private Texture2D previewTex;
         private VisualElement roadtexMessages;
         private Label roadtexVersionLabel;
+        private HelpBox surfaceImageSizeWarning;
+        private Button surfaceImageSizeSnapButton;
 
         [MenuItem("Tools/Road Asset Generator/Open Window")]
         public static void Open()
@@ -65,6 +67,7 @@ namespace MitarashiDango.RoadAssetGenerator
             roadtexVersionLabel = root.Q<Label>("roadtex-version-label");
 
             presetField.objectType = typeof(RoadConfigAsset);
+            SetUpSurfaceSection(root);
 
             EnsureCurrentAsset();
             BindToAsset(currentAsset);
@@ -168,6 +171,7 @@ namespace MitarashiDango.RoadAssetGenerator
             RebuildLanesSection();
             RebuildLinesSection();
             UpdateInfoLabel();
+            UpdateSurfaceSection();
 
             var lanesProp = serializedObject.FindProperty("config.lanes");
             rootVisualElement.TrackPropertyValue(lanesProp, _ =>
@@ -182,7 +186,11 @@ namespace MitarashiDango.RoadAssetGenerator
                 UpdateInfoLabel();
             });
 
-            rootVisualElement.TrackSerializedObjectValue(serializedObject, _ => UpdateInfoLabel());
+            rootVisualElement.TrackSerializedObjectValue(serializedObject, _ =>
+            {
+                UpdateInfoLabel();
+                UpdateSurfaceSection();
+            });
         }
 
         private void UpdateTempAssetIndicator()
@@ -578,7 +586,7 @@ namespace MitarashiDango.RoadAssetGenerator
                 : new LineStyle();
             if (line.strokes.Count > 0)
             {
-                line.spacingsMeters.Add(0.15f);
+                line.spacingsMeters.Add(0.30f);
             }
             line.strokes.Add(newStyle);
             EditorUtility.SetDirty(currentAsset);
@@ -638,15 +646,13 @@ namespace MitarashiDango.RoadAssetGenerator
         // -----------------------------------------------------------------
 
         // (size + spacing) が tileLength を許容差内で割り切るかを判定する。
-        private static bool TileLengthMatches(float size, float spacing, float tileLength, float tolerance = 0.02f)
+        private static bool TileLengthMatches(float size, float spacing, float tileLength)
         {
-            var period = size + spacing;
-            if (period < 0.001f || tileLength <= 0f)
+            if (size + spacing < 0.001f || tileLength <= 0f)
             {
                 return true;
             }
-            var ratio = tileLength / period;
-            return Mathf.Abs(ratio - Mathf.Round(ratio)) <= tolerance;
+            return TileFit.DashFits(size, spacing, tileLength);
         }
 
         // (size + newSpacing) が tileLength を割り切るような新しい spacing を返す。
@@ -902,8 +908,68 @@ namespace MitarashiDango.RoadAssetGenerator
             {
                 var period = size + spacing;
                 ApplyTileWarning(tileWarn, snapBtn, true,
-                    $"Tile length ({tile:F1}m) is not an integer multiple of dash period ({period:F2}m). Pattern will tear when tiled.");
+                    $"Tile length ({tile:0.####}m) is not an integer multiple of dash period ({period:0.####}m). Pattern will tear when tiled.");
             }
+        }
+
+        // -----------------------------------------------------------------
+        // 下地セクション
+        // -----------------------------------------------------------------
+        private void SetUpSurfaceSection(VisualElement root)
+        {
+            root.Query<ObjectField>(className: "surface-image-field").ForEach(field =>
+            {
+                field.objectType = typeof(Texture2D);
+                field.tooltip = "PNG、JPEG、TGA の画像。元のファイルを直接読み込むため、Unity のインポート設定は反映されません。";
+            });
+
+            (surfaceImageSizeWarning, surfaceImageSizeSnapButton) = AddTileWarnAndSnap(
+                root.Q("surface-image-size-warning"),
+                "Snap image size",
+                "Image Size V を、タイル長を整数等分する最も近い値に補正。画像の縦横比を保つため、Image Size U も同じ比率で補正。",
+                SnapSurfaceImageSizeToTile);
+        }
+
+        private void UpdateSurfaceSection()
+        {
+            if (currentAsset == null)
+            {
+                return;
+            }
+            var surface = currentAsset.config.surface;
+            ShowSurfaceGroup("surface-color-procedural", surface.colorSource == SurfaceColorSource.Procedural);
+            ShowSurfaceGroup("surface-color-image", surface.colorSource == SurfaceColorSource.Image);
+            ShowSurfaceGroup("surface-height-noise", surface.heightSource == SurfaceHeightSource.Noise);
+            ShowSurfaceGroup("surface-height-image", surface.heightSource == SurfaceHeightSource.Image);
+            ShowSurfaceGroup("surface-height-range",
+                surface.heightSource == SurfaceHeightSource.Image || surface.heightSource == SurfaceHeightSource.Luminance);
+            ShowSurfaceGroup("surface-height-luminance-invert", surface.heightSource == SurfaceHeightSource.Luminance);
+            ShowSurfaceGroup("surface-smoothness-image", surface.smoothnessSource == SurfaceValueSource.Image);
+            ShowSurfaceGroup("surface-ao-image", surface.aoSource == SurfaceValueSource.Image);
+            ShowSurfaceGroup("surface-image-layout", surface.UsesImage);
+
+            var sizeV = surface.imageSizeVMeters;
+            var tile = currentAsset.config.output.textureLengthMeters;
+            var cutOff = surface.UsesImage && sizeV > 0f && tile > 0f && !TileFit.Fits(sizeV, tile);
+            ApplyTileWarning(surfaceImageSizeWarning, surfaceImageSizeSnapButton, cutOff,
+                $"Tile length ({tile:0.####}m) is not an integer multiple of Image Size V ({sizeV:0.####}m). The image will be cut off at the tile boundary.");
+        }
+
+        private void ShowSurfaceGroup(string name, bool show)
+        {
+            rootVisualElement.Q(name).style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        private void SnapSurfaceImageSizeToTile()
+        {
+            serializedObject.Update();
+            var sizeU = serializedObject.FindProperty("config.surface.imageSizeUMeters");
+            var sizeV = serializedObject.FindProperty("config.surface.imageSizeVMeters");
+            var fittedV = TileFit.NearestFittingLength(sizeV.floatValue, GetTileLengthProp(serializedObject).floatValue);
+            sizeU.floatValue *= fittedV / sizeV.floatValue;
+            sizeV.floatValue = fittedV;
+            serializedObject.ApplyModifiedProperties();
+            UpdateSurfaceSection();
         }
 
         // -----------------------------------------------------------------
@@ -934,6 +1000,7 @@ namespace MitarashiDango.RoadAssetGenerator
             RebuildLanesSection();
             RebuildLinesSection();
             UpdateInfoLabel();
+            UpdateSurfaceSection();
         }
 
         private void ApplyPreset(RoadConfig preset)
@@ -962,6 +1029,7 @@ namespace MitarashiDango.RoadAssetGenerator
             RebuildLanesSection();
             RebuildLinesSection();
             UpdateInfoLabel();
+            UpdateSurfaceSection();
         }
 
         private void SaveCurrentAsNewPreset()

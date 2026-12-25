@@ -9,7 +9,6 @@ namespace MitarashiDango.RoadAssetGenerator
         public const int SchemaVersion = 1;
 
         private const float PaintThicknessMillimetersPerStrength = 3.5f;
-        private const float LineEdgeFadeWidthMillimeters = 8f;
 
         private readonly JsonWriter json = new JsonWriter();
         private readonly List<RoadtexProblem> problems = new List<RoadtexProblem>();
@@ -42,7 +41,7 @@ namespace MitarashiDango.RoadAssetGenerator
             json.Property("tileLengthMeters", config.output.textureLengthMeters);
             json.Property("seed", config.output.seed);
             json.Name("surface");
-            WriteSurface(config.asphalt);
+            WriteSurface(config.surface);
             json.Name("leftShoulder");
             WriteShoulder(config.leftShoulder);
             json.Name("rightShoulder");
@@ -69,38 +68,133 @@ namespace MitarashiDango.RoadAssetGenerator
             json.EndObject();
         }
 
-        private void WriteSurface(AsphaltConfig asphalt)
+        private void WriteSurface(SurfaceConfig surface)
         {
             json.BeginObject();
+            if (surface.UsesImage)
+            {
+                json.Name("imageSizeMeters");
+                json.BeginObject();
+                json.Property("u", surface.imageSizeUMeters);
+                json.Property("v", surface.imageSizeVMeters);
+                json.EndObject();
+
+                json.Name("seamBlend");
+                json.BeginObject();
+                json.Property("u", surface.seamBlendU);
+                json.Property("v", surface.seamBlendV);
+                json.Property("overlapRatio", surface.seamBlendOverlapRatio);
+                json.EndObject();
+            }
 
             json.Name("color");
-            json.BeginObject();
-            json.Property("source", "procedural");
-            json.Property("baseColor", ToHexColor(asphalt.baseColor));
-            json.Property("brightSpeckAmount", asphalt.brightSpeckAmount);
-            json.Property("darkSpeckAmount", asphalt.darkSpeckAmount);
-            json.EndObject();
-
+            WriteSurfaceColor(surface);
             json.Name("height");
-            json.BeginObject();
-            json.Property("source", "noise");
-            json.Property("style", asphalt.noiseStyle.ToString().ToLowerInvariant());
-            json.Property("intensity", asphalt.noiseIntensity);
-            json.EndObject();
-
+            WriteSurfaceHeight(surface);
             json.Name("smoothness");
-            WriteProceduralChannel();
+            WriteSurfaceValue(surface.smoothnessSource, surface.smoothnessImage, "surface.smoothness");
             json.Name("ao");
-            WriteProceduralChannel();
+            WriteSurfaceValue(surface.aoSource, surface.aoImage, "surface.ao");
 
             json.EndObject();
         }
 
-        private void WriteProceduralChannel()
+        private void WriteSurfaceColor(SurfaceConfig surface)
         {
             json.BeginObject();
-            json.Property("source", "procedural");
+            switch (surface.colorSource)
+            {
+                case SurfaceColorSource.Procedural:
+                    json.Property("source", "procedural");
+                    json.Property("baseColor", ToHexColor(surface.baseColor));
+                    json.Property("brightSpeckAmount", surface.brightSpeckAmount);
+                    json.Property("darkSpeckAmount", surface.darkSpeckAmount);
+                    break;
+                case SurfaceColorSource.Image:
+                    json.Property("source", "image");
+                    json.Name("image");
+                    json.BeginObject();
+                    WriteImagePath(surface.colorImage, "surface.color.image.path");
+                    json.EndObject();
+                    json.Name("flatten");
+                    json.BeginObject();
+                    json.Property("strength", surface.flattenStrength);
+                    json.Property("radiusRatio", surface.flattenRadiusRatio);
+                    json.EndObject();
+                    break;
+            }
             json.EndObject();
+        }
+
+        private void WriteSurfaceHeight(SurfaceConfig surface)
+        {
+            json.BeginObject();
+            switch (surface.heightSource)
+            {
+                case SurfaceHeightSource.Noise:
+                    json.Property("source", "noise");
+                    json.Property("style", surface.noiseStyle.ToString().ToLowerInvariant());
+                    json.Property("intensity", surface.noiseIntensity);
+                    break;
+                case SurfaceHeightSource.Image:
+                    json.Property("source", "image");
+                    WriteChannelImage(surface.heightImage, "surface.height.image.path");
+                    json.Property("rangeMillimeters", surface.heightRangeMillimeters);
+                    break;
+                case SurfaceHeightSource.Luminance:
+                    json.Property("source", "luminance");
+                    json.Property("rangeMillimeters", surface.heightRangeMillimeters);
+                    json.Property("invert", surface.invertLuminanceHeight);
+                    break;
+                case SurfaceHeightSource.None:
+                    json.Property("source", "none");
+                    break;
+            }
+            json.EndObject();
+        }
+
+        private void WriteSurfaceValue(SurfaceValueSource source, ChannelImage image, string location)
+        {
+            json.BeginObject();
+            switch (source)
+            {
+                case SurfaceValueSource.Procedural:
+                    json.Property("source", "procedural");
+                    break;
+                case SurfaceValueSource.Image:
+                    json.Property("source", "image");
+                    WriteChannelImage(image, $"{location}.image.path");
+                    break;
+            }
+            json.EndObject();
+        }
+
+        private void WriteChannelImage(ChannelImage image, string pathLocation)
+        {
+            json.Name("image");
+            json.BeginObject();
+            WriteImagePath(image.texture, pathLocation);
+            json.Property("channel", image.channel.ToString().ToLowerInvariant());
+            json.Property("invert", image.invert);
+            json.EndObject();
+        }
+
+        private void WriteImagePath(Texture2D texture, string location)
+        {
+            if (texture == null)
+            {
+                problems.Add(new RoadtexProblem(location, "no image is selected"));
+                return;
+            }
+
+            var imagePath = resolveImagePath(texture);
+            if (string.IsNullOrEmpty(imagePath))
+            {
+                problems.Add(new RoadtexProblem(location, $"texture \"{texture.name}\" is not saved as a file"));
+                return;
+            }
+
+            json.Property("path", imagePath);
         }
 
         private void WriteShoulder(ShoulderConfig shoulder)
@@ -225,20 +319,11 @@ namespace MitarashiDango.RoadAssetGenerator
 
         private void WriteWearMask(LineStyle stroke, string location)
         {
-            var imagePath = resolveImagePath(stroke.wearMask);
-            if (string.IsNullOrEmpty(imagePath))
-            {
-                problems.Add(new RoadtexProblem(
-                    $"{location}.wearMask.image.path",
-                    $"wear mask texture \"{stroke.wearMask.name}\" is not saved as a file"));
-                return;
-            }
-
             json.Name("wearMask");
             json.BeginObject();
             json.Name("image");
             json.BeginObject();
-            json.Property("path", imagePath);
+            WriteImagePath(stroke.wearMask, $"{location}.wearMask.image.path");
             json.Property("channel", "luminance");
             json.Property("invert", false);
             json.EndObject();
@@ -257,7 +342,7 @@ namespace MitarashiDango.RoadAssetGenerator
             json.Property("lineWear", weathering.lineWear);
             json.Property("lineFade", weathering.lineFade);
             json.Property("lineEdgeFade", weathering.lineEdgeFade);
-            json.Property("lineEdgeFadeWidthMillimeters", LineEdgeFadeWidthMillimeters);
+            json.Property("lineEdgeFadeWidthMillimeters", weathering.lineEdgeFadeWidthMillimeters);
             json.Property("tireTrackWear", weathering.tireTrackWear);
             json.Property("tireTrackMarkingWearStrength", weathering.tireTrackMarkingWearStrength);
             json.Name("tireTrack");

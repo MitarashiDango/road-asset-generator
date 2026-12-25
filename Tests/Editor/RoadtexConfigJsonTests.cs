@@ -46,13 +46,13 @@ namespace MitarashiDango.RoadAssetGenerator.Tests
         }
 
         [Test]
-        public void WritesTheAsphaltAsAProceduralSurface()
+        public void WritesTheProceduralColorAndTheNoiseHeightOfTheSurface()
         {
             var config = RoadConfig.PresetNoLaneMarkings();
-            config.asphalt.baseColor = new Color(232f / 255f, 168f / 255f, 32f / 255f);
-            config.asphalt.brightSpeckAmount = 0.03f;
-            config.asphalt.darkSpeckAmount = 0.02f;
-            config.asphalt.noiseIntensity = 1.5f;
+            config.surface.baseColor = new Color(232f / 255f, 168f / 255f, 32f / 255f);
+            config.surface.brightSpeckAmount = 0.03f;
+            config.surface.darkSpeckAmount = 0.02f;
+            config.surface.noiseIntensity = 1.5f;
 
             Assert.That(Write(config), Does.Contain(
                 "\"color\":{\"source\":\"procedural\",\"baseColor\":\"#E8A820\"," +
@@ -69,7 +69,7 @@ namespace MitarashiDango.RoadAssetGenerator.Tests
         public void WritesTheNoiseStyleInLowerCase(NoiseStyle noiseStyle, string expectedStyle)
         {
             var config = RoadConfig.PresetNoLaneMarkings();
-            config.asphalt.noiseStyle = noiseStyle;
+            config.surface.noiseStyle = noiseStyle;
 
             Assert.That(Write(config), Does.Contain($"\"style\":\"{expectedStyle}\""));
         }
@@ -343,7 +343,7 @@ namespace MitarashiDango.RoadAssetGenerator.Tests
                 Assert.That(problems[0].Location, Is.EqualTo("lines[0].strokes[0].wearMask.image.path"));
                 Assert.That(
                     problems[0].Message,
-                    Is.EqualTo("wear mask texture \"Generated Mask\" is not saved as a file"));
+                    Is.EqualTo("texture \"Generated Mask\" is not saved as a file"));
             }
             finally
             {
@@ -360,6 +360,7 @@ namespace MitarashiDango.RoadAssetGenerator.Tests
                 lineWear = 0.5f,
                 lineFade = 0.25f,
                 lineEdgeFade = 0.75f,
+                lineEdgeFadeWidthMillimeters = 12.5f,
                 tireTrackWear = 0.4f,
                 tireTrackMarkingWearStrength = 0.9f,
                 defaultTireTrackWidthMeters = 0.9f,
@@ -372,7 +373,7 @@ namespace MitarashiDango.RoadAssetGenerator.Tests
 
             Assert.That(Write(config), Does.EndWith(
                 "\"weathering\":{\"lineWear\":0.5,\"lineFade\":0.25,\"lineEdgeFade\":0.75," +
-                "\"lineEdgeFadeWidthMillimeters\":8,\"tireTrackWear\":0.4,\"tireTrackMarkingWearStrength\":0.9," +
+                "\"lineEdgeFadeWidthMillimeters\":12.5,\"tireTrackWear\":0.4,\"tireTrackMarkingWearStrength\":0.9," +
                 "\"tireTrack\":{\"widthMeters\":0.9,\"spacingMeters\":1.5,\"color\":\"#FFFFFF\",\"opacity\":0.5}," +
                 "\"wetSurface\":true,\"paintThicknessMillimeters\":7}}"));
         }
