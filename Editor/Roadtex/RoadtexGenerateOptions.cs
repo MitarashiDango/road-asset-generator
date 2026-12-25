@@ -21,7 +21,8 @@ namespace MitarashiDango.RoadAssetGenerator
 
         public bool Overwrite { get; set; }
 
-        public static RoadtexGenerateOptions FromOutputConfig(OutputConfig output, string outputDirectory)
+        public static RoadtexGenerateOptions FromOutputConfig(
+            OutputConfig output, string outputDirectory, string namePrefix)
         {
             var maps = new List<string> { AlbedoMap };
             if (output.generateNormal)
@@ -40,9 +41,9 @@ namespace MitarashiDango.RoadAssetGenerator
             return new RoadtexGenerateOptions
             {
                 OutputDirectory = outputDirectory,
-                NamePrefix = output.namePrefix,
-                Width = (int)output.resolution,
-                Height = (int)output.resolution,
+                NamePrefix = namePrefix,
+                Width = (int)output.width,
+                Height = (int)output.height,
                 Maps = maps,
             };
         }

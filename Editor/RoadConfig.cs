@@ -296,9 +296,12 @@ namespace MitarashiDango.RoadAssetGenerator
     }
 
     [Serializable]
-    public class OutputConfig
+    public class OutputConfig : ISerializationCallbackReceiver
     {
-        public TextureResolution resolution = TextureResolution._1024;
+        public TextureResolution width = TextureResolution._1024;
+        public TextureResolution height = TextureResolution._1024;
+        // 幅と高さを分ける前に保存したアセットは、正方形の一辺を resolution に持つ。
+        [SerializeField, HideInInspector] private int resolution;
         // V 軸方向(進行方向)に 1 タイルがカバーするメートル数。
         [Min(1f)] public float textureLengthMeters = 10f;
         public string outputFolder = "Assets/RoadTextures";
@@ -309,6 +312,21 @@ namespace MitarashiDango.RoadAssetGenerator
         public bool generateMaterial = true;
         public PipelineTarget pipelineTarget = PipelineTarget.AutoDetect;
         public int seed = 42;
+
+        void ISerializationCallbackReceiver.OnBeforeSerialize()
+        {
+        }
+
+        void ISerializationCallbackReceiver.OnAfterDeserialize()
+        {
+            if (resolution == 0)
+            {
+                return;
+            }
+            width = (TextureResolution)resolution;
+            height = (TextureResolution)resolution;
+            resolution = 0;
+        }
     }
 
     /// <summary>

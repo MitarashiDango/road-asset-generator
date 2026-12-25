@@ -1,5 +1,4 @@
 #if UNITY_EDITOR
-using System.IO;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -7,59 +6,34 @@ using UnityEngine.Rendering;
 namespace MitarashiDango.RoadAssetGenerator
 {
     /// <summary>
-    /// ベイクされたテクスチャをディスクに保存し、適切なインポート設定を適用したうえで、
+    /// roadtex が出力したテクスチャーにインポート設定を適用したうえで、
     /// それらを参照するマテリアルを新規作成または更新する。
     /// </summary>
     public static class RoadMaterialFactory
     {
-        public class SaveResult
-        {
-            public string albedoPath;
-            public string normalPath;
-            public string metallicSmoothnessPath;
-            public string aoPath;
-            public string materialPath;
-        }
-
         private enum TextureKind { Color, Normal, Linear }
 
-        public static SaveResult SaveAndCreateAssets(GeneratedTextures gen, RoadConfig config)
+        internal static void ImportTexturesAndCreateMaterial(RoadAssetPaths paths, OutputConfig output)
         {
-            var folder = string.IsNullOrEmpty(config.output.outputFolder) ? "Assets" : config.output.outputFolder;
-            EnsureFolder(folder);
-
-            var prefix = string.IsNullOrEmpty(config.output.namePrefix) ? "road" : config.output.namePrefix;
-            var result = new SaveResult();
-
-            result.albedoPath = SavePng(gen.albedo, $"{folder}/{prefix}_albedo.png");
-            ApplyImportSettings(result.albedoPath, TextureKind.Color);
-
-            if (gen.normal != null)
+            var longSidePixels = Mathf.Max((int)output.width, (int)output.height);
+            ImportTexture(paths.Albedo, TextureKind.Color, longSidePixels);
+            if (paths.Normal != null)
             {
-                result.normalPath = SavePng(gen.normal, $"{folder}/{prefix}_normal.png");
-                ApplyImportSettings(result.normalPath, TextureKind.Normal);
+                ImportTexture(paths.Normal, TextureKind.Normal, longSidePixels);
             }
-            if (gen.metallicSmoothness != null)
+            if (paths.MetallicSmoothness != null)
             {
-                result.metallicSmoothnessPath = SavePng(gen.metallicSmoothness, $"{folder}/{prefix}_metallicSmoothness.png");
-                ApplyImportSettings(result.metallicSmoothnessPath, TextureKind.Linear);
+                ImportTexture(paths.MetallicSmoothness, TextureKind.Linear, longSidePixels);
             }
-            if (gen.ao != null)
+            if (paths.AmbientOcclusion != null)
             {
-                result.aoPath = SavePng(gen.ao, $"{folder}/{prefix}_ao.png");
-                ApplyImportSettings(result.aoPath, TextureKind.Linear);
+                ImportTexture(paths.AmbientOcclusion, TextureKind.Linear, longSidePixels);
             }
 
-            AssetDatabase.SaveAssets();
-            AssetDatabase.Refresh();
-
-            if (config.output.generateMaterial)
+            if (paths.Material != null)
             {
-                result.materialPath = $"{folder}/{prefix}_material.mat";
-                CreateOrUpdateMaterial(result, config);
+                CreateOrUpdateMaterial(paths, output.pipelineTarget);
             }
-
-            return result;
         }
 
         /// <summary>
@@ -81,9 +55,8 @@ namespace MitarashiDango.RoadAssetGenerator
             return PipelineTarget.BuiltIn;
         }
 
-        private static void CreateOrUpdateMaterial(SaveResult paths, RoadConfig config)
+        private static void CreateOrUpdateMaterial(RoadAssetPaths paths, PipelineTarget pipeline)
         {
-            var pipeline = config.output.pipelineTarget;
             if (pipeline == PipelineTarget.AutoDetect)
             {
                 pipeline = DetectPipeline();
@@ -99,21 +72,21 @@ namespace MitarashiDango.RoadAssetGenerator
                 shader = Shader.Find("Standard") ?? Shader.Find("Universal Render Pipeline/Lit");
             }
 
-            var mat = AssetDatabase.LoadAssetAtPath<Material>(paths.materialPath);
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(paths.Material);
             if (mat == null)
             {
                 mat = new Material(shader);
-                AssetDatabase.CreateAsset(mat, paths.materialPath);
+                AssetDatabase.CreateAsset(mat, paths.Material);
             }
             else
             {
                 mat.shader = shader;
             }
 
-            var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>(paths.albedoPath);
-            var normal = string.IsNullOrEmpty(paths.normalPath) ? null : AssetDatabase.LoadAssetAtPath<Texture2D>(paths.normalPath);
-            var ms = string.IsNullOrEmpty(paths.metallicSmoothnessPath) ? null : AssetDatabase.LoadAssetAtPath<Texture2D>(paths.metallicSmoothnessPath);
-            var ao = string.IsNullOrEmpty(paths.aoPath) ? null : AssetDatabase.LoadAssetAtPath<Texture2D>(paths.aoPath);
+            var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>(paths.Albedo);
+            var normal = paths.Normal == null ? null : AssetDatabase.LoadAssetAtPath<Texture2D>(paths.Normal);
+            var ms = paths.MetallicSmoothness == null ? null : AssetDatabase.LoadAssetAtPath<Texture2D>(paths.MetallicSmoothness);
+            var ao = paths.AmbientOcclusion == null ? null : AssetDatabase.LoadAssetAtPath<Texture2D>(paths.AmbientOcclusion);
 
             if (pipeline == PipelineTarget.URP)
             {
@@ -179,44 +152,20 @@ namespace MitarashiDango.RoadAssetGenerator
             }
         }
 
-        private static string SavePng(Texture2D tex, string path)
+        private static void ImportTexture(string path, TextureKind kind, int longSidePixels)
         {
-            var png = tex.EncodeToPNG();
-            File.WriteAllBytes(path, png);
             AssetDatabase.ImportAsset(path);
-            return path;
-        }
-
-        private static void ApplyImportSettings(string path, TextureKind kind)
-        {
-            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
-            if (importer == null)
-            {
-                return;
-            }
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
             importer.textureType = kind == TextureKind.Normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
             importer.sRGBTexture = (kind == TextureKind.Color);
             importer.alphaIsTransparency = false;
-            importer.wrapMode = TextureWrapMode.Repeat;
+            importer.wrapModeU = TextureWrapMode.Clamp;
+            importer.wrapModeV = TextureWrapMode.Repeat;
             importer.filterMode = FilterMode.Bilinear;
             importer.anisoLevel = 8;
             importer.mipmapEnabled = true;
+            importer.maxTextureSize = Mathf.Max(importer.maxTextureSize, longSidePixels);
             importer.SaveAndReimport();
-        }
-
-        private static void EnsureFolder(string assetPath)
-        {
-            if (AssetDatabase.IsValidFolder(assetPath))
-            {
-                return;
-            }
-            var parent = Path.GetDirectoryName(assetPath).Replace('\\', '/');
-            var leaf = Path.GetFileName(assetPath);
-            if (!AssetDatabase.IsValidFolder(parent))
-            {
-                EnsureFolder(parent);
-            }
-            AssetDatabase.CreateFolder(parent, leaf);
         }
     }
 }

@@ -33,8 +33,8 @@ namespace MitarashiDango.RoadAssetGenerator
                 throw new InvalidOperationException("Total road width must be > 0.");
             }
 
-            var w = (int)config.output.resolution;
-            var h = (int)config.output.resolution;
+            var w = (int)config.output.width;
+            var h = (int)config.output.height;
             var pxPerMx = w / totalWidth;
             var pxPerMy = h / config.output.textureLengthMeters;
             return new BakeContext(config, w, h, pxPerMx, pxPerMy, config.output.seed);

@@ -189,6 +189,14 @@ Button.primary:hover {
     border-color: rgba(80, 80, 80, 1);
 }
 
+.roadtex-version {
+    align-self: center;
+    margin-top: 6px;
+    margin-bottom: 4px;
+    font-size: 10px;
+    color: rgba(150, 150, 150, 1);
+}
+
 .info-note {
     margin: 4px 6px;
     padding: 4px 6px;

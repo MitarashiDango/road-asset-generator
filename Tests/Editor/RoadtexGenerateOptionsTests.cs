@@ -19,22 +19,22 @@ namespace MitarashiDango.RoadAssetGenerator.Tests
                 generateAO = generateAO,
             };
 
-            var options = RoadtexGenerateOptions.FromOutputConfig(output, "C:/Project/Assets/RoadTextures");
+            var options = RoadtexGenerateOptions.FromOutputConfig(output, "C:/Project/Assets/RoadTextures", "road");
 
             Assert.That(options.Maps, Is.EqualTo(expectedMaps));
         }
 
         [Test]
-        public void TakesTheSizeAndTheNamePrefixFromTheOutputConfig()
+        public void TakesTheSizeFromTheOutputConfigAndKeepsTheGivenDirectoryAndNamePrefix()
         {
-            var output = new OutputConfig { resolution = TextureResolution._2048, namePrefix = "highway" };
+            var output = new OutputConfig { width = TextureResolution._2048, height = TextureResolution._512 };
 
-            var options = RoadtexGenerateOptions.FromOutputConfig(output, "C:/Project/Assets/RoadTextures");
+            var options = RoadtexGenerateOptions.FromOutputConfig(output, "C:/Project/Assets/RoadTextures", "highway");
 
             Assert.That(options.OutputDirectory, Is.EqualTo("C:/Project/Assets/RoadTextures"));
             Assert.That(options.NamePrefix, Is.EqualTo("highway"));
             Assert.That(options.Width, Is.EqualTo(2048));
-            Assert.That(options.Height, Is.EqualTo(2048));
+            Assert.That(options.Height, Is.EqualTo(512));
             Assert.That(options.Overwrite, Is.False);
         }
 

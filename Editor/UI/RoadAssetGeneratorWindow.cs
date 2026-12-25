@@ -29,6 +29,8 @@ namespace MitarashiDango.RoadAssetGenerator
         private Label infoLabel;
         private Image albedoPreview;
         private Texture2D previewTex;
+        private VisualElement roadtexMessages;
+        private Label roadtexVersionLabel;
 
         [MenuItem("Tools/Road Asset Generator/Open Window")]
         public static void Open()
@@ -59,6 +61,8 @@ namespace MitarashiDango.RoadAssetGenerator
             previewContainer = root.Q<IMGUIContainer>("preview-container");
             infoLabel       = root.Q<Label>("info-label");
             albedoPreview   = root.Q<Image>("albedo-preview");
+            roadtexMessages = root.Q<VisualElement>("roadtex-messages");
+            roadtexVersionLabel = root.Q<Label>("roadtex-version-label");
 
             presetField.objectType = typeof(RoadConfigAsset);
 
@@ -83,6 +87,8 @@ namespace MitarashiDango.RoadAssetGenerator
             WireButtons(root);
 
             previewContainer.onGUIHandler = DrawCrossSectionIMGUI;
+
+            ShowRoadtexVersion();
         }
 
         private void WireButtons(VisualElement root)
@@ -1420,26 +1426,49 @@ namespace MitarashiDango.RoadAssetGenerator
             {
                 return;
             }
-            try
-            {
-                var tempCfg = JsonClone(currentAsset.config);
-                tempCfg.output.resolution = TextureResolution._512;
-                tempCfg.output.generateNormal = false;
-                tempCfg.output.generateMetallicSmoothness = false;
-                tempCfg.output.generateAO = false;
-                tempCfg.output.generateMaterial = false;
 
-                var gen = RoadTextureBaker.Bake(tempCfg);
-                if (previewTex != null)
-                {
-                    DestroyImmediate(previewTex);
-                }
-                previewTex = gen.albedo;
-                albedoPreview.image = previewTex;
-            }
-            catch (System.Exception e)
+            roadtexMessages.Clear();
+            if (previewTex != null)
             {
-                Debug.LogWarning($"[RoadAssetGenerator] Preview failed: {e.Message}");
+                DestroyImmediate(previewTex);
+            }
+            var outcome = RoadtexPreview.RenderAlbedo(currentAsset.config, out previewTex);
+            albedoPreview.image = previewTex;
+            ShowRoadtexOutcome(outcome);
+        }
+
+        // -----------------------------------------------------------------
+        // roadtex のバージョン、エラー、警告の表示
+        // -----------------------------------------------------------------
+        private void ShowRoadtexVersion()
+        {
+            if (RoadtexCli.TryReadVersion(out var version, out var problems))
+            {
+                roadtexVersionLabel.text = $"roadtex {version.version}";
+                return;
+            }
+            roadtexVersionLabel.text = string.Empty;
+            ShowRoadtexProblems(problems);
+        }
+
+        private void ShowRoadtexOutcome(RoadtexGenerateOutcome outcome)
+        {
+            ShowRoadtexProblems(outcome.Problems);
+            if (!outcome.Succeeded)
+            {
+                return;
+            }
+            foreach (var warning in outcome.Result.warnings)
+            {
+                roadtexMessages.Add(new HelpBox($"{warning.path}: {warning.message}", HelpBoxMessageType.Warning));
+            }
+        }
+
+        private void ShowRoadtexProblems(IReadOnlyList<RoadtexProblem> problems)
+        {
+            foreach (var problem in problems)
+            {
+                roadtexMessages.Add(new HelpBox(problem.ToString(), HelpBoxMessageType.Error));
             }
         }
 
@@ -1508,16 +1537,9 @@ namespace MitarashiDango.RoadAssetGenerator
                 return;
             }
 
-            var folder = currentAsset.config.output.outputFolder;
-            var prefix = currentAsset.config.output.namePrefix;
-            if (string.IsNullOrEmpty(folder))
-            {
-                folder = "Assets";
-            }
-            if (string.IsNullOrEmpty(prefix))
-            {
-                prefix = "road";
-            }
+            var paths = RoadAssetPaths.FromOutputConfig(currentAsset.config.output);
+            var folder = paths.Folder;
+            var prefix = paths.NamePrefix;
 
             if (!folder.StartsWith("Assets") && !folder.StartsWith("Packages"))
             {
@@ -1528,24 +1550,35 @@ namespace MitarashiDango.RoadAssetGenerator
                 return;
             }
 
-            if (!ConfirmOverwriteIfExisting(folder, prefix))
+            var existing = RoadAssetGeneration.ExistingAssets(paths);
+            if (existing.Count > 0 && !ConfirmOverwrite(existing))
             {
                 return;
             }
 
+            roadtexMessages.Clear();
             try
             {
-                EditorUtility.DisplayProgressBar("Road Asset Generator", "Baking textures...", 0.3f);
-                var gen = RoadTextureBaker.Bake(currentAsset.config);
-                EditorUtility.DisplayProgressBar("Road Asset Generator", "Saving assets...", 0.7f);
-                var paths = RoadMaterialFactory.SaveAndCreateAssets(gen, currentAsset.config);
+                EditorUtility.DisplayProgressBar("Road Asset Generator", "Generating textures...", 0.5f);
+                var outcome = RoadAssetGeneration.Run(currentAsset.config, existing.Count > 0);
                 EditorUtility.ClearProgressBar();
+
+                ShowRoadtexOutcome(outcome);
+                if (!outcome.Succeeded)
+                {
+                    EditorUtility.DisplayDialog(
+                        "Road Asset Generator",
+                        $"Generation failed.\n\nErrors: {outcome.Problems.Count} (shown below the Generate button)",
+                        "OK");
+                    return;
+                }
+                var warnings = outcome.Result.warnings;
 
                 Debug.Log($"[RoadAssetGenerator] Generated assets in {folder}");
 
-                if (!string.IsNullOrEmpty(paths.materialPath))
+                if (paths.Material != null)
                 {
-                    var mat = AssetDatabase.LoadAssetAtPath<Material>(paths.materialPath);
+                    var mat = AssetDatabase.LoadAssetAtPath<Material>(paths.Material);
                     if (mat != null)
                     {
                         Selection.activeObject = mat;
@@ -1556,7 +1589,8 @@ namespace MitarashiDango.RoadAssetGenerator
                     "Road Asset Generator",
                     $"Successfully generated.\n\nFolder: {folder}\nName Prefix: {prefix}\n\n" +
                     $"Road dimensions: width {currentAsset.config.TotalWidthMeters:F2} m × tile length {currentAsset.config.output.textureLengthMeters:F1} m.\n" +
-                    "Set the target mesh's UV tiling so the texture is mapped at 1 m = 1 unit.",
+                    "Set the target mesh's UV tiling so the texture is mapped at 1 m = 1 unit." +
+                    (warnings.Count > 0 ? $"\n\nWarnings: {warnings.Count} (shown below the Generate button)" : string.Empty),
                     "OK");
             }
             catch (System.Exception e)
@@ -1567,28 +1601,8 @@ namespace MitarashiDango.RoadAssetGenerator
             }
         }
 
-        private static bool ConfirmOverwriteIfExisting(string folder, string prefix)
+        private static bool ConfirmOverwrite(IReadOnlyList<string> existing)
         {
-            string[] candidates =
-            {
-                $"{folder}/{prefix}_albedo.png",
-                $"{folder}/{prefix}_normal.png",
-                $"{folder}/{prefix}_metallicSmoothness.png",
-                $"{folder}/{prefix}_ao.png",
-                $"{folder}/{prefix}_material.mat",
-            };
-            var existing = new List<string>();
-            foreach (var p in candidates)
-            {
-                if (File.Exists(p))
-                {
-                    existing.Add(p);
-                }
-            }
-            if (existing.Count == 0)
-            {
-                return true;
-            }
             return EditorUtility.DisplayDialog(
                 "Overwrite existing assets?",
                 "The following files already exist and will be overwritten:\n\n" + string.Join("\n", existing),

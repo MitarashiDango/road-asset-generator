@@ -40,7 +40,8 @@
     <!-- 出力 -->
     <engine:Foldout name="output-foldout" text="Output" value="true">
       <engine:VisualElement class="indented">
-        <engine:EnumField  label="Resolution"        binding-path="config.output.resolution" />
+        <engine:EnumField  label="Width (px)"        binding-path="config.output.width" />
+        <engine:EnumField  label="Height (px)"       binding-path="config.output.height" />
         <engine:FloatField label="Tile Length (m)"   binding-path="config.output.textureLengthMeters" />
         <engine:VisualElement class="row">
           <engine:TextField label="Output Folder" binding-path="config.output.outputFolder" class="grow" />
@@ -118,8 +119,13 @@
       <engine:Button name="generate-button"        text="Generate Textures + Material" class="grow primary" />
     </engine:VisualElement>
 
+    <!-- roadtex のエラーと警告 -->
+    <engine:VisualElement name="roadtex-messages" />
+
     <!-- アルベドプレビューサムネイル (手動再描画) -->
     <engine:Image name="albedo-preview" class="albedo-preview" />
+
+    <engine:Label name="roadtex-version-label" class="roadtex-version" />
 
   </engine:ScrollView>
 </engine:UXML>
