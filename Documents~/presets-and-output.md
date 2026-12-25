@@ -34,11 +34,12 @@
 
 - 想定用途: 都市部の 4 車線道路
 - 構成: 片側 2 車線 × 2 (対面通行)、中央 = 黄実線の二重線、車線間 = 白破線
+- 中央の二重線: 幅 0.15 m の線 2 本を、0.15 m の隙間を空けて配置 (中心間隔 0.30 m)
 
 ### 4. 1.5 車線 (`PresetNarrowLane15`)
 
 - 想定用途: 都道府県道の 1 車線弱 (全幅 4.5 m 程度)
-- 構成: 1 車線 + 0.25 m 路側帯
+- 構成: 1 車線 (4.0 m) + 0.25 m 路側帯、両側に白実線
 
 ### 5. 1 車線 (`PresetSingleLane`)
 
@@ -112,6 +113,8 @@ Assets/RoadPresets/
 | `<prefix>_ao.png` | Ambient Occlusion | No (Linear) | Material の Occlusion Map |
 | `<prefix>_material.mat` | マテリアル | — | 生成されたマップを参照 |
 
+各 PNG の画素数は、`Output` の `Width (px)` × `Height (px)` です。法線マップは OpenGL 形式 (Y+) で出力されます。
+
 ### テクスチャインポート設定
 
 各 PNG は以下のインポート設定で自動構成されます:
@@ -120,10 +123,13 @@ Assets/RoadPresets/
 |---|---|---|---|---|
 | Texture Type | Default | Normal Map | Default | Default |
 | sRGB | Yes | — | No (Linear) | No (Linear) |
-| Wrap Mode | Repeat | Repeat | Repeat | Repeat |
+| Wrap Mode | U: Clamp / V: Repeat | U: Clamp / V: Repeat | U: Clamp / V: Repeat | U: Clamp / V: Repeat |
 | Filter Mode | Bilinear | Bilinear | Bilinear | Bilinear |
 | Aniso Level | 8 | 8 | 8 | 8 |
 | Mipmap | Enabled | Enabled | Enabled | Enabled |
+| Max Size | 出力の長辺以上 | 出力の長辺以上 | 出力の長辺以上 | 出力の長辺以上 |
+
+テクスチャは V 軸方向 (進行方向) にだけ繰り返します。U 軸方向は道路の全幅に対応するため、Wrap Mode は Clamp に設定されます。
 
 ---
 

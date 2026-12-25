@@ -36,6 +36,7 @@ Unity Editor の Package Manager から、GUI 操作のみでインストール�
 ### 動作要件
 
 - Unity 2022.3 LTS 以降
+- OS: Windows (テクスチャの生成に使用するコマンドラインツール `roadtex` が Windows 版のみのため)
 - レンダーパイプライン: Built-in / URP
 
 ---
